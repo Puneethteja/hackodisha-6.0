@@ -1,0 +1,6 @@
+SignalCare is an unvalidated student prototype. The sign vocabulary is not validated by ISL experts;
+all sign data is team imitation, which adds noise. Emergency rules R1-R7 are draft and not reviewed
+by clinicians. Synthetic text is labelled synthetic. Never used with real patients. Reported numbers
+are measured on held-out signers, not targets. Note on Wave 1 cut line: Wave 1 ships 12 signs;
+R5's WEAKNESS sign trigger (Wave 2) is inactive via sign unless WEAKNESS is included/verified,
+while DIZZY (Wave 1) and tap-based inputs remain active. INCLUDE: Sridhar et al., ACM MM 2020 (CC-BY-4.0).

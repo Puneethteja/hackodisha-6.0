@@ -1,0 +1,25 @@
+id,sign,wave,in_include,reference_video_found,expert_checked,notes
+1,PAIN,1,Not seen,,,Emergency rule R2/R6
+2,HELP,1,Not seen,,,Emergency rule R1
+3,CHEST,1,Not seen,,,Emergency rule R2
+4,STOMACH,1,Not seen,,,Emergency rule R6
+5,HEAD,1,Not seen,,,Wave 1
+6,BREATHLESS,1,Not seen,,,Emergency rule R3
+7,FEVER,1,Not seen,,,Wave 1
+8,VOMIT,1,Not seen,,,Wave 1
+9,YES,1,Not seen,,,Wave 1
+10,NO,1,Not seen,,,Wave 1
+11,BLEEDING,1,Not seen,,,Emergency rule R4
+12,DIZZY,1,Not seen,,,Emergency rule R5
+13,BACK,2,Not seen,,,Cut line deferred
+14,COUGH,2,Not seen,,,Cut line deferred
+15,WEAKNESS,2,Adjective "weak" seen; check it is the same sign,,,BLOCKED-HUMAN: verify Adjectives/32. weak; needed for R5 WEAKNESS sign trigger
+16,DOCTOR,2,Not seen,,,Cut line deferred
+17,WATER,2,Not seen,,,Cut line deferred
+18,MEDICINE,2,Not seen,,,Cut line deferred
+19,ALLERGY,2,Not seen,,,Cut line deferred
+20,DIABETES,3,Not seen,,,Cut line deferred
+21,BLOOD-PRESSURE,3,Not seen,,,Cut line deferred
+22,PREGNANT,3,Not seen,,,Cut line deferred
+23,TODAY,3,Yes (Days_and_Time/73. Today),,,INCLUDE train only (H4)
+24,YESTERDAY,3,Yes (Days_and_Time/75. Yesterday),,,INCLUDE train only (H4)

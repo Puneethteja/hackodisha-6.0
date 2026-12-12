@@ -1,0 +1,193 @@
+[
+  {
+    "id": 1,
+    "description": "HELP sign recognised, not yet confirmed",
+    "expected_label": "Red (R1)",
+    "input": {
+      "signs": ["HELP"],
+      "confirmed": false
+    },
+    "expected_rules": ["R1"],
+    "expected_level": "red"
+  },
+  {
+    "id": 2,
+    "description": "PAIN with CHEST, severity 2",
+    "expected_label": "Red (R2)",
+    "input": {
+      "signs": ["PAIN"],
+      "location": "chest",
+      "severity": 2
+    },
+    "expected_rules": ["R2"],
+    "expected_level": "red"
+  },
+  {
+    "id": 3,
+    "description": "PAIN with CHEST, severity 5, plus BREATHLESS",
+    "expected_label": "Red (R2 and R3)",
+    "input": {
+      "signs": ["PAIN", "BREATHLESS"],
+      "location": "chest",
+      "severity": 5
+    },
+    "expected_rules": ["R2", "R3"],
+    "expected_level": "red"
+  },
+  {
+    "id": 4,
+    "description": "BREATHLESS, any severity",
+    "expected_label": "Red (R3)",
+    "input": {
+      "signs": ["BREATHLESS"],
+      "severity": 1
+    },
+    "expected_rules": ["R3"],
+    "expected_level": "red"
+  },
+  {
+    "id": 5,
+    "description": "BLEEDING, amount heavy",
+    "expected_label": "Red (R4)",
+    "input": {
+      "signs": ["BLEEDING"],
+      "amount": "heavy"
+    },
+    "expected_rules": ["R4"],
+    "expected_level": "red"
+  },
+  {
+    "id": 6,
+    "description": "WEAKNESS, onset sudden",
+    "expected_label": "Red (R5)",
+    "input": {
+      "signs": ["WEAKNESS"],
+      "onset": "sudden"
+    },
+    "expected_rules": ["R5"],
+    "expected_level": "red"
+  },
+  {
+    "id": 7,
+    "description": "DIZZY, onset sudden",
+    "expected_label": "Red (R5)",
+    "input": {
+      "signs": ["DIZZY"],
+      "onset": "sudden"
+    },
+    "expected_rules": ["R5"],
+    "expected_level": "red"
+  },
+  {
+    "id": 8,
+    "description": "PAIN in stomach, severity 4",
+    "expected_label": "Amber (R6)",
+    "input": {
+      "signs": ["PAIN"],
+      "location": "stomach",
+      "severity": 4
+    },
+    "expected_rules": ["R6"],
+    "expected_level": "amber"
+  },
+  {
+    "id": 9,
+    "description": "PAIN in stomach, severity 5",
+    "expected_label": "Amber (R6)",
+    "input": {
+      "signs": ["PAIN"],
+      "location": "stomach",
+      "severity": 5
+    },
+    "expected_rules": ["R6"],
+    "expected_level": "amber"
+  },
+  {
+    "id": 10,
+    "description": "Two failed recognition attempts on one question",
+    "expected_label": "Amber (R7)",
+    "input": {
+      "signs": [],
+      "failed_attempts": 2
+    },
+    "expected_rules": ["R7"],
+    "expected_level": "amber"
+  },
+  {
+    "id": 11,
+    "description": "Interpreter button pressed",
+    "expected_label": "Amber (R7)",
+    "input": {
+      "signs": [],
+      "interpreter_button": true
+    },
+    "expected_rules": ["R7"],
+    "expected_level": "amber"
+  },
+  {
+    "id": 12,
+    "description": "PAIN in stomach, severity 2",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["PAIN"],
+      "location": "stomach",
+      "severity": 2
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  },
+  {
+    "id": 13,
+    "description": "PAIN in head, severity 3",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["PAIN"],
+      "location": "head",
+      "severity": 3
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  },
+  {
+    "id": 14,
+    "description": "FEVER only",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["FEVER"]
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  },
+  {
+    "id": 15,
+    "description": "COUGH only",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["COUGH"]
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  },
+  {
+    "id": 16,
+    "description": "BLEEDING, amount little",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["BLEEDING"],
+      "amount": "little"
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  },
+  {
+    "id": 17,
+    "description": "WEAKNESS, onset gradual",
+    "expected_label": "No alert",
+    "input": {
+      "signs": ["WEAKNESS"],
+      "onset": "gradual"
+    },
+    "expected_rules": [],
+    "expected_level": "none"
+  }
+]
