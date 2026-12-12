@@ -103,6 +103,31 @@ Every entry below states the exact location, failure mode, root cause, and manda
 - **Error / Failure Mode:** Sampling 30 random combinations per language with `random.seed(7)` produced **15 duplicate `MEDICATION` strings** (`187` total rows, only `172` unique), skewing regression counts and synthetic diversity metrics.
 - **Fix & Rule:** Deduplicate generated phrases using normalized text (`seen_texts`) before assigning `SYNxxxx` IDs so every row in `data/corpus_synthetic.jsonl` is unique (`172` rows).
 
+### E16. Upstream Vocabulary Version Drift (`v1.0.0` vs `v1.1.0`) [Review `F01`]
+- **Where:** `shared/vocabulary.json` (`80610e1` `v1.0.0` vs `upstream/main` `3b77ef9` `v1.1.0`).
+- **Error / Failure Mode:** Collecting sign takes against `v1.0.0` records 14 mismatched class names (`HEADACHE`, `CHEST_PAIN`, `FATIGUE`, etc.) instead of the canonical 26.
+- **Fix & Rule:** Always verify `shared/vocabulary.json` reads `"version": "1.1.0"` and matches the 26 canonical classes before recording. Owner: Vardhan / Puneeth.
+
+### E17. Browser Export Take-Counter Reset & Missing Device Name [Review `F02`/`F03`]
+- **Where:** `packages/recognition/src/capture.ts` (`exportVardhanTakes()`).
+- **Error / Failure Mode:** `counters` resets to `1` on every page reload (overwriting `S01_PAIN_01.json` across sessions), and `device_lighting` only records `'bright'|'normal'|'low'` without device info.
+- **Fix & Rule:** Export each browser session into `takes/session_<date>_<signer>/`, and request a `device` field + starting take offset in `capture.ts`. Owner: Puneeth / Vardhan.
+
+### E18. Silent Random-Split Fallback in `ml/dataset.py` (`signer_wise_split`) [Review `F04`]
+- **Where:** `ml/dataset.py:198-206` (`if signer_map and all(s.signer_id in signer_map ...)`).
+- **Error / Failure Mode:** If any single human signer is missing from `data/signers.csv`, `signer_wise_split` silently falls back to random `rng.shuffle`, potentially moving `S05`/`S06` out of `test`. Also Format A (`extract_landmarks.py` JSON) does not reject `qa_flag == "REVIEW"` when `collection_log` is omitted.
+- **Fix & Rule:** Always run `python scripts/verify_split.py data/signers.csv <takes_dir>` before training. Owner: Puneeth / Vardhan.
+
+### E19. Parity Fixture & Segmentation Edge-Case Gaps [Review `F05`/`F07`]
+- **Where:** `shared/feature_parity_fixture.json`, `packages/recognition/src/segmentation.ts`, `contract.ts`.
+- **Error / Failure Mode:** Parity fixture omits both-hands-missing, `>30` frames, `0`/`1` frame, and zero shoulder width; `segmentation.ts` ends segments on `!handsPresent` instead of rejecting `>0.3s` missing hands; `contract.ts` still permits `'ambidextrous'`.
+- **Fix & Rule:** Expand parity fixtures and rely on `scripts/qa_takes.py` for offline take rejection (`>0.3s` / `>30%` missing hands). Owner: Puneeth.
+
+### E20. Missing `onnxruntime` / `vitest` in Local Sandbox [Review `F06`]
+- **Where:** `ml/tests/test_ml_pipeline.py` (`onnxruntime`) & `packages/recognition` (`vitest` / `node_modules`).
+- **Error / Failure Mode:** Running `pytest ml/tests` or `npm test` fails collection/execution when `onnxruntime` or `node_modules` are absent.
+- **Fix & Rule:** Never mark `ml/tests` or `recognition.test.ts` as verified unless actually executed with dependencies installed; report as `UNVERIFIED` otherwise. Owner: Puneeth / Vardhan.
+
 ---
 
 ## 3. Non-Negotiable Hard Rules (H1–H11)

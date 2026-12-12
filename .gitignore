@@ -15,24 +15,22 @@ __pycache__/
 packages/recognition/public/ort/
 packages/recognition/public/models/
 
-# Training checkpoints
+# Training checkpoints & untracked ONNX exports
 artifacts/checkpoints/
 *.pt
 *.pth
+*.onnx
 
 # Environment & OS files
 .env
 .env.*
+backend/.env
 !.env.example
 .DS_Store
 Thumbs.db
-__pycache__/
-*.py[cod]
-.pytest_cache/
 .coverage
 htmlcov/
 *.mp4
 *.mov
 *.avi
-.env
-backend/.env
+data/include_raw/
