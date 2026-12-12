@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+NUM_WORDS = {
+    "once": 1, "one": 1, "ek": 1, "एक": 1,
+    "twice": 2, "two": 2, "do": 2, "दो": 2,
+    "three": 3, "teen": 3, "तीन": 3, "thrice": 3,
+    "four": 4, "char": 4, "चार": 4,
+    "five": 5, "paanch": 5, "panch": 5, "पाँच": 5, "पांच": 5,
+    "six": 6, "chhah": 6, "chhe": 6, "छह": 6, "छः": 6,
+    "seven": 7, "saat": 7, "सात": 7,
+    "eight": 8, "aath": 8, "आठ": 8,
+    "nine": 9, "nau": 9, "नौ": 9,
+    "ten": 10, "das": 10, "दस": 10,
+}
+
+
+def normalize(text: str) -> str:
+    return text.lower().translate(DEVANAGARI_DIGITS)
+
+
+def extract_numbers(text: str) -> set[int]:
+    normalized = normalize(text)
+    values = {int(value) for value in re.findall(r"\d+", normalized)}
+    for word, value in NUM_WORDS.items():
+        if re.search(rf"(?<![\w\u0900-\u097f]){re.escape(word)}(?![\w\u0900-\u097f])", normalized):
+            values.add(value)
+    if re.search(r"\b(?:week|hafte|h?afte)\b|हफ्ते|हफ़्ते|सप्ताह", normalized):
+        values.add(7)
+    if re.search(r"morning and night|subah aur raat|subah shaam|सुबह और रात|सुबह शाम", normalized):
+        values.add(2)
+    return values
+
+
+class TranscriptParser:
+    def parse(self, transcript: str) -> list[dict[str, Any]]:
+        text = transcript.strip()
+        normalized = normalize(text)
+        cards: list[dict[str, Any]] = []
+
+        medication_markers = ("take ", "लें", "lena", "len ", "दवाई", "medicine", "tablet", "capsule", "ointment", "syrup")
+        if any(marker in normalized for marker in medication_markers):
+            params: dict[str, Any] = {}
+            drug_match = re.search(
+                r"\b(paracetamol|ibuprofen|aspirin|amoxicillin|cetirizine|azithromycin)\b",
+                normalized,
+            )
+            if drug_match:
+                params["drug"] = drug_match.group(1)
+            dose_match = re.search(r"\b(\d+)\s*(?:mg|milligram)", normalized)
+            if dose_match:
+                params["dose_mg"] = int(dose_match.group(1))
+
+            if re.search(r"once|एक बार|one time|morning and night|सुबह और रात|subah aur raat", normalized):
+                params["per_day"] = 1 if re.search(r"once|एक बार|one time", normalized) else 2
+            elif re.search(r"twice|two times|दो बार|morning and night|din mein do baar|दिन में दो बार", normalized):
+                params["per_day"] = 2
+            elif re.search(r"three times|तीन बार|teen baar|thrice|three daily", normalized):
+                params["per_day"] = 3
+
+            if "after food" in normalized or "after dinner" in normalized or "after meals" in normalized or "खाने के बाद" in normalized or "khane ke baad" in normalized:
+                params["timing"] = "after_food"
+            elif "before food" in normalized or "before meals" in normalized or "खाने से पहले" in normalized or "khane se pehle" in normalized:
+                params["timing"] = "before_food"
+
+            days_match = re.search(r"(?:for |पांच|पाँच|five|five |three |तीन |दो |five|paanch |for )(\d+|two|three|five|teen|तीन|तीन)\s*(?:day|days|din)", normalized)
+            nums = sorted(extract_numbers(text))
+            if "day" in normalized or "days" in normalized or "दिन" in normalized or "din" in normalized:
+                for candidate in nums:
+                    if candidate not in (params.get("per_day"), params.get("dose_mg")):
+                        params["days"] = candidate
+                        break
+
+            cards.append({
+                "type": "MEDICATION",
+                "params": params,
+                "sourceSpan": text,
+                "validated": False,
+                "doctorApproved": False,
+                "verify_manually": True,
+            })
+
+        if re.search(r"come back|return|repeat|wapas|dobara|वापस|दिन बाद|days?", normalized):
+            nums = sorted(extract_numbers(text))
+            params = {}
+            if 7 in nums:
+                params["days"] = 7
+            else:
+                candidates = [n for n in nums if n not in (params.get("per_day"), params.get("dose_mg"))]
+                if candidates:
+                    params["days"] = candidates[0]
+            if params:
+                cards.append({
+                    "type": "FOLLOW_UP",
+                    "params": params,
+                    "sourceSpan": text,
+                    "validated": False,
+                    "doctorApproved": False,
+                    "verify_manually": True,
+                })
+
+        if not cards:
+            cards.append({
+                "type": "GENERAL",
+                "params": {"text": text},
+                "sourceSpan": text,
+                "validated": False,
+                "doctorApproved": False,
+                "verify_manually": True,
+            })
+        return cards
