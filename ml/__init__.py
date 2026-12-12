@@ -1,1 +1,1 @@
-"""SignalCare ML package (Puneeth): training, ONNX export, pruning, quantisation, and benchmarking."""
+"""SignalCare ML package: training, ONNX export, pruning, quantisation, and benchmarking."""
