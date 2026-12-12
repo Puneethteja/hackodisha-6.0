@@ -6,3 +6,5 @@ htmlcov/
 *.mp4
 *.mov
 *.avi
+.env
+backend/.env
