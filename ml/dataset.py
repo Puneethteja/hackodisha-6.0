@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import csv
 import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import torch
@@ -15,9 +16,9 @@ from ml.features import normalize_frame, resample_static_sequence, static_to_pos
 from ml.vocab import (
     CLASS_TO_IDX,
     CLASSES,
-    NUM_CLASSES,
     NUM_HAND_LANDMARKS,
     NUM_POSE_LANDMARKS,
+    POSE_LANDMARK_INDICES,
     SEQUENCE_LENGTH,
 )
 
@@ -29,17 +30,112 @@ class TakeSample:
     label_idx: int
     label_name: str
     static_seq: np.ndarray  # shape (N, 147), float32, already shoulder-normalized
+    source: str = "team imitation"
     is_synthetic: bool = False
 
 
-def load_capture_files(paths: Sequence[str | Path]) -> list[TakeSample]:
-    """Loads Vardhan/capture-tool JSON exports into normalized TakeSamples."""
+def _list_to_points(arr: Sequence[Sequence[float]] | None) -> list[dict[str, float]] | None:
+    if not arr:
+        return None
+    return [{"x": float(p[0]), "y": float(p[1]), "z": float(p[2])} for p in arr]
+
+
+def _vardhan_frame_to_canonical(fr: dict[str, Any]) -> dict[str, Any]:
+    """Converts Vardhan extract_landmarks.py frame schema to canonical LandmarkFrame dict."""
+    raw_pose = fr.get("pose")
+    pose: list[dict[str, float] | None] = []
+    if raw_pose and len(raw_pose) >= max(POSE_LANDMARK_INDICES) + 1:
+        for idx in POSE_LANDMARK_INDICES:
+            pt = raw_pose[idx]
+            if pt and len(pt) >= 3 and (len(pt) < 4 or float(pt[3]) > 0.05):
+                pose.append({"x": float(pt[0]), "y": float(pt[1]), "z": float(pt[2])})
+            else:
+                pose.append(None)
+    elif raw_pose and len(raw_pose) == NUM_POSE_LANDMARKS:
+        for pt in raw_pose:
+            pose.append({"x": float(pt[0]), "y": float(pt[1]), "z": float(pt[2])} if pt else None)
+    else:
+        pose = [None] * NUM_POSE_LANDMARKS
+
+    return {
+        "pose": pose,
+        "leftHand": _list_to_points(fr.get("left_hand")),
+        "rightHand": _list_to_points(fr.get("right_hand")),
+    }
+
+
+def _expand_paths(paths: Sequence[str | Path]) -> list[Path]:
+    resolved: list[Path] = []
+    for raw in paths:
+        p = Path(raw)
+        if p.is_dir():
+            resolved.extend(sorted(p.glob("*.json")))
+        else:
+            resolved.append(p)
+    return resolved
+
+
+def _load_rejected_files(collection_log: Path | None) -> set[str]:
+    if collection_log is None or not collection_log.exists():
+        return set()
+    rejected: set[str] = set()
+    with collection_log.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            if str(row.get("accepted", "")).strip().lower() == "false":
+                rejected.add(str(row.get("file", "")).strip())
+    return rejected
+
+
+def load_capture_files(
+    paths: Sequence[str | Path],
+    *,
+    collection_log: Path | None = None,
+) -> list[TakeSample]:
+    """
+    Loads both:
+    - Browser CaptureTool JSON exports ({ schemaVersion, takes: [...] })
+    - Vardhan per-take JSON files ({ meta: {...}, frames: [...] })
+    Filters out takes marked rejected in collection_log.csv (if provided).
+    """
+    rejected_files = _load_rejected_files(collection_log)
     samples: list[TakeSample] = []
-    for path in paths:
-        p = Path(path)
+
+    for p in _expand_paths(paths):
+        if p.name in rejected_files:
+            continue
         with p.open("r", encoding="utf-8") as f:
             payload = json.load(f)
 
+        # Format A: Vardhan per-take JSON ({ "meta": ..., "frames": ... })
+        if isinstance(payload, dict) and "meta" in payload and "frames" in payload:
+            meta = payload["meta"]
+            signer_id = str(meta.get("signer_code", "")).strip()
+            label_name = str(meta.get("sign", "")).strip()
+            if not signer_id:
+                raise ValueError(f"{p}: missing meta.signer_code")
+            if label_name not in CLASS_TO_IDX:
+                raise ValueError(f"{p}: unknown meta.sign '{label_name}'")
+            frames = payload.get("frames", [])
+            if not frames:
+                continue
+            canon_frames = [_vardhan_frame_to_canonical(fr) for fr in frames]
+            static_seq = np.stack([normalize_frame(fr) for fr in canon_frames], axis=0).astype(
+                np.float32
+            )
+            samples.append(
+                TakeSample(
+                    take_id=f"{signer_id}_{label_name}_{meta.get('take', p.stem)}",
+                    signer_id=signer_id,
+                    label_idx=CLASS_TO_IDX[label_name],
+                    label_name=label_name,
+                    static_seq=static_seq,
+                    source=str(meta.get("source", "team imitation")),
+                    is_synthetic=bool(meta.get("isSynthetic", False)),
+                )
+            )
+            continue
+
+        # Format B: CaptureTool JSON ({ "takes": [...] } or list of takes)
         takes = payload["takes"] if isinstance(payload, dict) and "takes" in payload else payload
         if not isinstance(takes, list):
             raise ValueError(f"Invalid capture JSON structure in {p}")
@@ -66,10 +162,23 @@ def load_capture_files(paths: Sequence[str | Path]) -> list[TakeSample]:
                     label_idx=CLASS_TO_IDX[label_name],
                     label_name=label_name,
                     static_seq=static_seq,
+                    source=str(meta.get("source", "team imitation")),
                     is_synthetic=bool(meta.get("isSynthetic", False)),
                 )
             )
     return samples
+
+
+def load_signer_splits_csv(signers_csv: Path) -> dict[str, str]:
+    """Reads data/signers.csv mapping signer_code -> 'train' | 'val' | 'test'."""
+    mapping: dict[str, str] = {}
+    with signers_csv.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            code = str(row.get("signer_code", "")).strip()
+            split = str(row.get("split", "")).strip().lower()
+            if code and split in {"train", "val", "test"}:
+                mapping[code] = split
+    return mapping
 
 
 def signer_wise_split(
@@ -77,40 +186,54 @@ def signer_wise_split(
     val_ratio: float = 0.2,
     test_ratio: float = 0.2,
     seed: int = 42,
+    signers_csv: Path | None = None,
 ) -> tuple[list[TakeSample], list[TakeSample], list[TakeSample]]:
     """
     Splits samples strictly by signer_id so no signer ever spans train/val/test.
-    Raises ValueError if fewer than 2 distinct signers exist.
+    - Respects data/signers.csv when all/some signers are listed there.
+    - Enforces Rule H4: any sample with source == 'dataset signer' (e.g. INCLUDE) goes to train ONLY.
     """
-    signers = sorted({s.signer_id for s in samples})
-    if len(signers) < 2:
-        raise ValueError(
-            f"Signer-wise split requires at least 2 distinct signers, found {len(signers)}: {signers}"
-        )
+    dataset_train = [s for s in samples if s.source == "dataset signer"]
+    human_samples = [s for s in samples if s.source != "dataset signer"]
 
-    rng = np.random.default_rng(seed)
-    perm = list(signers)
-    rng.shuffle(perm)
+    signer_map = load_signer_splits_csv(signers_csv) if signers_csv and signers_csv.exists() else {}
+    if signer_map and all(s.signer_id in signer_map for s in human_samples) and human_samples:
+        train = dataset_train + [s for s in human_samples if signer_map[s.signer_id] == "train"]
+        val = [s for s in human_samples if signer_map[s.signer_id] == "val"]
+        test = [s for s in human_samples if signer_map[s.signer_id] == "test"]
+    else:
+        signers = sorted({s.signer_id for s in human_samples})
+        if len(signers) < 2:
+            raise ValueError(
+                f"Signer-wise split requires at least 2 distinct signers, found {len(signers)}: {signers}"
+            )
 
-    n = len(perm)
-    n_test = max(1, int(round(n * test_ratio))) if (test_ratio > 0 and n >= 3) else 0
-    n_val = max(1, int(round(n * val_ratio))) if val_ratio > 0 else 0
-    if n_test + n_val >= n:
-        n_val = 1
-        n_test = 1 if n >= 3 and test_ratio > 0 else 0
+        rng = np.random.default_rng(seed)
+        perm = list(signers)
+        rng.shuffle(perm)
 
-    test_signers = set(perm[:n_test])
-    val_signers = set(perm[n_test : n_test + n_val])
-    train_signers = set(perm[n_test + n_val :])
+        n = len(perm)
+        n_test = max(1, int(round(n * test_ratio))) if (test_ratio > 0 and n >= 3) else 0
+        n_val = max(1, int(round(n * val_ratio))) if val_ratio > 0 else 0
+        if n_test + n_val >= n:
+            n_val = 1
+            n_test = 1 if n >= 3 and test_ratio > 0 else 0
 
-    assert train_signers, "Train signer set must be non-empty"
-    assert train_signers.isdisjoint(val_signers)
-    assert train_signers.isdisjoint(test_signers)
-    assert val_signers.isdisjoint(test_signers)
+        test_signers = set(perm[:n_test])
+        val_signers = set(perm[n_test : n_test + n_val])
+        train_signers = set(perm[n_test + n_val :])
 
-    train = [s for s in samples if s.signer_id in train_signers]
-    val = [s for s in samples if s.signer_id in val_signers]
-    test = [s for s in samples if s.signer_id in test_signers]
+        train = dataset_train + [s for s in human_samples if s.signer_id in train_signers]
+        val = [s for s in human_samples if s.signer_id in val_signers]
+        test = [s for s in human_samples if s.signer_id in test_signers]
+
+    tr_s = {s.signer_id for s in train if s.source != "dataset signer"}
+    va_s = {s.signer_id for s in val}
+    te_s = {s.signer_id for s in test}
+    assert tr_s.isdisjoint(va_s)
+    assert tr_s.isdisjoint(te_s)
+    assert va_s.isdisjoint(te_s)
+    assert all(s.source != "dataset signer" for s in val + test), "H4: dataset signers must stay in train only"
     return train, val, test
 
 
@@ -161,8 +284,8 @@ def _hand_template(
         if lm_idx == 0:
             pts.append({"x": wx, "y": wy, "z": wz})
             continue
-        finger = (lm_idx - 1) // 4   # 0..4 (thumb..pinky)
-        joint = (lm_idx - 1) % 4 + 1 # 1..4
+        finger = (lm_idx - 1) // 4
+        joint = (lm_idx - 1) % 4 + 1
         angle = (finger - 2) * 0.22 * spread
         reach = joint * 0.014 * (1.0 - 0.55 * curl * (joint / 4.0))
         dx = math.sin(angle) * reach + float(rng.normal(0, 0.0015))
@@ -184,7 +307,6 @@ def generate_synthetic_dataset(
     """
     rng = np.random.default_rng(seed)
 
-    # Deterministic per-class kinematic prototypes so classes are distinct yet realistic
     class_rng = np.random.default_rng(1001)
     prototypes: dict[int, dict[str, np.ndarray | float]] = {}
     for cls_idx, cls_name in enumerate(CLASSES):
@@ -205,7 +327,6 @@ def generate_synthetic_dataset(
     samples: list[TakeSample] = []
     for s_idx in range(num_signers):
         signer_id = f"synth_signer_{s_idx:02d}"
-        # Signer-specific anthropometry & camera placement (tested across unseen signers)
         shoulder_w = float(rng.uniform(0.24, 0.38))
         cx = float(rng.uniform(0.42, 0.58))
         cy = float(rng.uniform(0.46, 0.60))
@@ -215,9 +336,8 @@ def generate_synthetic_dataset(
             for take_i in range(takes_per_class_per_signer):
                 n_frames = int(rng.integers(24, 44))
                 frames = []
-
-                # Per-take random perturbation
                 take_jitter = rng.normal(0.0, 0.03, size=3)
+
                 for t in range(n_frames):
                     u = t / max(n_frames - 1, 1)
                     ls = {"x": cx + 0.5 * shoulder_w, "y": cy, "z": 0.0}
@@ -225,13 +345,11 @@ def generate_synthetic_dataset(
                     nose = {"x": cx, "y": cy - 0.55 * shoulder_w, "z": -0.04}
 
                     if proto["is_nosign"]:
-                        # Hands resting near waist with minimal jitter
                         rw = (cx - 0.55 * shoulder_w, cy + 0.85 * shoulder_w, 0.02)
                         lw = (cx + 0.55 * shoulder_w, cy + 0.85 * shoulder_w, 0.02)
                         right_hand = _hand_template(rw, 0.8, 0.4, rng) if rng.random() > 0.35 else None
                         left_hand = None
                     elif proto["is_unknown"]:
-                        # Random erratic trajectory unlike any vocabulary prototype
                         rw = (
                             cx + float(rng.uniform(-0.7, 0.7)) * shoulder_w,
                             cy + float(rng.uniform(-0.7, 0.7)) * shoulder_w,
@@ -302,6 +420,7 @@ def generate_synthetic_dataset(
                         label_idx=cls_idx,
                         label_name=cls_name,
                         static_seq=static_seq,
+                        source="team imitation",
                         is_synthetic=True,
                     )
                 )
