@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "SIGNAL CARE Patient Kiosk",
+  "short_name": "SIGNAL CARE",
+  "description": "Accessible, patient-confirmed healthcare communication.",
+  "start_url": "/patient",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "/icons/signalcare.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

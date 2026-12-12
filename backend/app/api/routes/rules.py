@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from app.core.state import store
 from app.core.security import require_role
 from app.core.exceptions import SignalCareError
-from app.services.rule_engine import RuleEngine
+from app.services.rule_engine import RuleEngine, build_session_state
 
 router = APIRouter(tags=["rules"])
 engine = RuleEngine()
@@ -25,15 +25,7 @@ async def evaluate_session(session_id: str, claims=Depends(require_role("patient
     if not session:
         raise SignalCareError(404, "SESSION_NOT_FOUND", "Session not found")
     slot_rows = await store.collection("clinical_slots").find({"sessionId": session_id}).to_list(1000)
-    confirmed = [slot for slot in slot_rows if slot.get("confirmed") is True]
-    state: dict = {
-        "signs": [slot["value"].upper() for slot in confirmed if slot["source"] == "sign"],
-        "failed_attempts": session.get("failedAttempts", 0),
-        "interpreter_button": session.get("interpreterButton", False),
-    }
-    for slot in confirmed:
-        state[slot["name"]] = slot["value"]
-    result = engine.evaluate(state)
+    result = engine.evaluate(build_session_state(session, slot_rows))
     alerts = []
     for rule_id in result["fired"]:
         alert_collection = store.collection("emergency_alerts")

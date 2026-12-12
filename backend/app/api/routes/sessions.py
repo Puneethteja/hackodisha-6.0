@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends
+from fastapi import Query
 
 from app.core.state import store
 from app.core.security import require_role
@@ -8,6 +9,15 @@ from app.services.session_service import SessionService
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 service = SessionService(store)
+
+
+@router.get("")
+async def list_sessions(
+    limit: int = Query(default=100, ge=1, le=500),
+    claims=Depends(require_role("staff", "doctor", "admin")),
+):
+    sessions = await service.list(limit)
+    return {"sessions": sessions}
 
 
 @router.post("", status_code=201)
