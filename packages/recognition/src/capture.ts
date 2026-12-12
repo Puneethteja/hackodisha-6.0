@@ -216,10 +216,10 @@ export class LandmarkCaptureTool {
   }
 
   /**
-   * Exports all recorded takes in Vardhan's per-take QA format (`scripts/qa_takes.py` & `extract_landmarks.py`).
+   * Exports all recorded takes in per-take QA format (`scripts/qa_takes.py` & `extract_landmarks.py`).
    * Each entry contains `{ filename, payload }` ready to save into `data/takes/` and run through `qa_takes.py`.
    */
-  exportVardhanTakes(): { filename: string; payload: Record<string, unknown> }[] {
+  exportPerTakeQA(): { filename: string; payload: Record<string, unknown> }[] {
     const counters = new Map<string, number>();
     return this.takes.map((take) => {
       const key = `${take.metadata.signerId}_${take.metadata.signLabel}`;
@@ -299,7 +299,7 @@ function resampleTakeTo30(frames: LandmarkFrame[]): LandmarkFrame[] {
 }
 
 /**
- * Validates that a parsed JSON export adheres to Vardhan's landmarks-only schema
+ * Validates that a parsed JSON export adheres to the landmarks-only schema
  * and contains no prohibited video/image payloads.
  */
 export function validateCaptureExport(payload: unknown): { valid: boolean; errors: string[] } {

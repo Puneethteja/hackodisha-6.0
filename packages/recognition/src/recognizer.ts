@@ -23,7 +23,7 @@ export interface SignalCareRecognizerOptions {
 
 /**
  * In-browser ISL recognition module implementing the frozen Phase 1 contract
- * for Raghavendra's kiosk UI.
+ * for the patient kiosk UI.
  */
 export class SignalCareRecognizer implements Recognizer {
   private readonly extractor: LandmarkExtractor;
