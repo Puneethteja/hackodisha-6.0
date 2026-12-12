@@ -1,0 +1,28 @@
+# Dependencies & virtualenvs
+node_modules/
+.venv/
+venv/
+
+# Build & test outputs
+dist/
+dist-pages/
+.vitest/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Copied runtime/model static assets for Vite dev/preview
+packages/recognition/public/ort/
+packages/recognition/public/models/
+
+# Training checkpoints
+artifacts/checkpoints/
+*.pt
+*.pth
+
+# Environment & OS files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spike 1 — Browser Landmark Extraction FPS</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #0f172a; color: #f8fafc; }
+      video { width: 320px; height: 240px; background: #020617; border: 1px solid #334155; display: block; margin: 1rem 0; }
+      pre { background: #1e293b; padding: 1rem; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Phase 1 Spike 1: MediaPipe Hand + Pose Browser FPS</h1>
+    <label>Delegate:
+      <select id="delegate">
+        <option value="GPU">GPU</option>
+        <option value="CPU">CPU</option>
+      </select>
+    </label>
+    <button id="btnStart">Run 5s FPS Benchmark</button>
+    <video id="video" muted playsinline></video>
+    <pre id="output">Ready. Click "Run 5s FPS Benchmark" on the target tablet/browser.</pre>
+    <script type="module" src="/src/spike1.ts"></script>
+  </body>
+</html>
