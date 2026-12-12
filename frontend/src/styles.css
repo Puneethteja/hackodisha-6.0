@@ -167,7 +167,7 @@ h1, h2, h3 { font-family: "Aptos Display", "Segoe UI", sans-serif; letter-spacin
 .hero-float { position: absolute; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #d5ded0; border-radius: 12px; padding: 11px 13px; color: #334155; background: #fff; box-shadow: 0 10px 30px rgba(15,23,42,.1); font-size: .72rem; font-weight: 700; }
 .hero-float svg { color: #174c39; }
 .hero-float--left { left: -5px; bottom: 38px; }
-.hero-float--right { right: -9px; top: 24px; }
+.hero-float--right { right: -9px; top: 8px; transform: translateY(-50%); }
 .hero-bottom { display: flex; justify-content: flex-end; align-items: center; gap: 9px; margin-top: 32px; color: #8a97a8; font-size: .7rem; }
 .hero-bottom svg { color: #174c39; }
 .landing-page > .demo-notice { margin-top: 28px; }
