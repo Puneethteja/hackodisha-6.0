@@ -1,0 +1,105 @@
+{
+  "version": "0.1-draft",
+  "clinicianReviewed": false,
+  "rules": [
+    {
+      "id": "R1",
+      "when": {
+        "sign": "HELP"
+      },
+      "level": "red"
+    },
+    {
+      "id": "R2",
+      "when": {
+        "all": [
+          {
+            "sign": "PAIN"
+          },
+          {
+            "slot": "location",
+            "eq": "chest"
+          }
+        ]
+      },
+      "level": "red"
+    },
+    {
+      "id": "R3",
+      "when": {
+        "sign": "BREATHLESS"
+      },
+      "level": "red"
+    },
+    {
+      "id": "R4",
+      "when": {
+        "all": [
+          {
+            "sign": "BLEEDING"
+          },
+          {
+            "slot": "amount",
+            "eq": "heavy"
+          }
+        ]
+      },
+      "level": "red"
+    },
+    {
+      "id": "R5",
+      "when": {
+        "all": [
+          {
+            "any": [
+              {
+                "sign": "WEAKNESS"
+              },
+              {
+                "sign": "DIZZY"
+              }
+            ]
+          },
+          {
+            "slot": "onset",
+            "eq": "sudden"
+          }
+        ]
+      },
+      "level": "red"
+    },
+    {
+      "id": "R6",
+      "when": {
+        "all": [
+          {
+            "sign": "PAIN"
+          },
+          {
+            "slot": "location",
+            "eq": "stomach"
+          },
+          {
+            "slot": "severity",
+            "gte": 4
+          }
+        ]
+      },
+      "level": "amber"
+    },
+    {
+      "id": "R7",
+      "when": {
+        "any": [
+          {
+            "failed_attempts_gte": 2
+          },
+          {
+            "interpreter_button": true
+          }
+        ]
+      },
+      "level": "amber"
+    }
+  ]
+}
