@@ -1,12 +1,12 @@
 [
   {
     "id": 1,
-    "phrase": "Take this tablet twice a day after food.",
+    "phrase": "Consume this pill two times daily, following meals.",
     "expected": "MEDICATION: 2 per day, after food"
   },
   {
     "id": 2,
-    "phrase": "Take one tablet three times daily before meals for five days.",
+    "phrase": "For five days, swallow one pill three times a day, prior to eating.",
     "expected": "MEDICATION: 3 per day, before food, 5 days"
   },
   {
@@ -16,7 +16,7 @@
   },
   {
     "id": 4,
-    "phrase": "Come back after three days.",
+    "phrase": "Return for a check-up in three days' time.",
     "expected": "FOLLOW_UP: 3 days"
   },
   {
@@ -26,7 +26,7 @@
   },
   {
     "id": 6,
-    "phrase": "Take complete rest for two days.",
+    "phrase": "Ensure you rest fully for a period of two days.",
     "expected": "REST: 2 days"
   },
   {
@@ -46,7 +46,7 @@
   },
   {
     "id": 10,
-    "phrase": "Take paracetamol 500 mg twice daily after food for three days.",
+    "phrase": "For three days, take 500 mg of paracetamol two times a day, after eating.",
     "expected": "MEDICATION: paracetamol, 500 mg, 2 per day, after food, 3 days"
   },
   {
