@@ -75,7 +75,7 @@ export interface CaptureTakeMetadata {
 }
 
 /**
- * Landmarks-only recording export format for Vardhan's QA & dataset pipeline.
+ * Landmarks-only recording export format for dataset QA & training pipelines.
  * Contains zero video frames, images, or binary media blobs.
  */
 export interface CaptureTake {

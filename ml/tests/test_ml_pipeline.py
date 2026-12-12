@@ -153,11 +153,11 @@ def test_capture_export_loader_compatibility(tmp_path: Path):
     assert tensor.shape == (SEQUENCE_LENGTH, FEATURE_DIM)
 
 
-def test_vardhan_format_and_signers_csv_h4_enforcement(tmp_path: Path):
-    # Vardhan per-take JSON format (33 pose pts with visibility + list hands)
+def test_per_take_qa_format_and_signers_csv_h4_enforcement(tmp_path: Path):
+    # Per-take JSON format (33 pose pts with visibility + list hands)
     pose33 = [[0.5, 0.5, 0.0, 0.99] for _ in range(33)]
     hand21 = [[0.4, 0.5, 0.0] for _ in range(21)]
-    vardhan_take = {
+    per_take_sample = {
         "meta": {
             "signer_code": "S01",
             "sign": "WEAKNESS",
@@ -183,7 +183,7 @@ def test_vardhan_format_and_signers_csv_h4_enforcement(tmp_path: Path):
     }
     p1 = tmp_path / "S01_WEAKNESS_01.json"
     p2 = tmp_path / "INC_99_TODAY_01.json"
-    p1.write_text(json.dumps(vardhan_take), encoding="utf-8")
+    p1.write_text(json.dumps(per_take_sample), encoding="utf-8")
     p2.write_text(json.dumps(include_take), encoding="utf-8")
 
     loaded = load_capture_files([tmp_path])
@@ -201,7 +201,7 @@ def test_vardhan_format_and_signers_csv_h4_enforcement(tmp_path: Path):
     assert [s.signer_id for s in val] == ["S04"]
     assert [s.signer_id for s in test] == ["S05"]
 
-    # Verify the same take schema passes Vardhan's scripts/qa_takes.py inspect_take
+    # Verify the same take schema passes scripts/qa_takes.py inspect_take
     from scripts.qa_takes import inspect_take
 
     qa_row = inspect_take(p1)

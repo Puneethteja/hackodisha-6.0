@@ -1,4 +1,4 @@
-# `@signalcare/recognition` (Puneeth — Browser ML & Capture)
+# `@signalcare/recognition`
 
 In-browser MediaPipe landmark extraction, landmarks-only capture tool, `onnxruntime-web` sign classifier, and Phase 1 Spike 1 & 2 benchmarks.
 
@@ -13,11 +13,11 @@ npm run dev           # starts http://localhost:5174/
 
 Pages served on `http://localhost:5174/`:
 - `/` — Launcher
-- `/capture.html` — Landmarks-only data collection tool for Vardhan (zero video frames/blobs stored)
+- `/capture.html` — Landmarks-only data collection tool (zero video frames/blobs stored)
 - `/spike1.html` — PRD 13.4 Spike 1: MediaPipe Hand + Pose browser FPS benchmark
 - `/spike2.html` — PRD 13.4 Spike 2: `onnxruntime-web` model load & inference latency benchmark
 
-## Frozen Contract for Raghavendra (Kiosk UI)
+## Frozen Kiosk UI Contract
 
 Defined in [`src/contract.ts`](./src/contract.ts) with shared vocabulary in [`../../shared/vocabulary.json`](../../shared/vocabulary.json):
 
