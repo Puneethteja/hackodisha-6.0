@@ -68,10 +68,16 @@ def _expand_paths(paths: Sequence[str | Path]) -> list[Path]:
     resolved: list[Path] = []
     for raw in paths:
         p = Path(raw)
+        if not p.exists():
+            raise FileNotFoundError(
+                f"Capture data path not found: '{p}'. Put recorded take *.json files in '{p}' or run with --synthetic."
+            )
         if p.is_dir():
             resolved.extend(sorted(p.glob("*.json")))
         else:
             resolved.append(p)
+    if not resolved:
+        raise ValueError("No *.json capture files found in the specified --data paths.")
     return resolved
 
 
