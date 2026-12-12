@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignalCare — Landmarks-Only Capture Tool</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #0f172a; color: #f8fafc; }
+      .grid { display: grid; grid-template-columns: 640px 1fr; gap: 1.5rem; align-items: start; }
+      .stage { position: relative; width: 640px; height: 480px; background: #020617; border: 1px solid #334155; }
+      video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      label { display: block; margin-top: 0.75rem; font-size: 0.9rem; }
+      input, select, button { margin-top: 0.25rem; padding: 0.5rem; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; }
+      button { cursor: pointer; margin-right: 0.5rem; }
+      .take-row { margin-top: 0.5rem; padding: 0.5rem; background: #1e293b; border-radius: 6px; }
+      .notice { color: #38bdf8; font-size: 0.85rem; margin-bottom: 1rem; }
+    </style>
+  </head>
+  <body>
+    <h1>SignalCare — In-App Landmark Capture Tool</h1>
+    <p class="notice">Privacy guarantee: MediaPipe Hand &amp; Pose landmarks only. Zero video frames or blobs are stored or exported.</p>
+    <div class="grid">
+      <div class="stage">
+        <video id="camera" muted playsinline></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div>
+        <div id="status">Idle</div>
+        <label>Signer ID <input id="signerId" placeholder="e.g. signer_01" /></label>
+        <label>Sign Class <select id="signLabel"></select></label>
+        <label>Dominant Hand
+          <select id="dominantHand">
+            <option value="right">Right</option>
+            <option value="left">Left</option>
+            <option value="ambidextrous">Ambidextrous</option>
+          </select>
+        </label>
+        <label>Lighting
+          <select id="lighting">
+            <option value="normal">Normal</option>
+            <option value="bright">Bright</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="consent" /> Signer consent confirmed</label>
+        <div style="margin-top: 1rem;">
+          <button id="btnCamera">1. Start Camera</button>
+          <button id="btnRecordStart">2. Record Take</button>
+          <button id="btnRecordStop">3. Stop Take</button>
+          <button id="btnExport">4. Export JSON</button>
+        </div>
+        <h3>Recorded Takes</h3>
+        <div id="takeList"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/captureApp.ts"></script>
+  </body>
+</html>
