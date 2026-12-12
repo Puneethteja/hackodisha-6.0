@@ -1,0 +1,40 @@
+{
+  "name": "@signalcare/recognition",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SignalCare in-browser ISL landmark capture and ONNX recognition module (Puneeth)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./contract": {
+      "types": "./dist/contract.d.ts",
+      "import": "./dist/contract.js"
+    },
+    "./capture": {
+      "types": "./dist/capture.d.ts",
+      "import": "./dist/capture.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:pages": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "sync:assets": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('public/models',{recursive:true});if(fs.existsSync('../../artifacts/models'))for(const f of fs.readdirSync('../../artifacts/models'))if(f.endsWith('.onnx'))fs.copyFileSync(p.join('../../artifacts/models',f),p.join('public/models',f));\"",
+    "dev": "vite --port 5174"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.18",
+    "onnxruntime-web": "^1.21.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}
