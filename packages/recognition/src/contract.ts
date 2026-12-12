@@ -56,6 +56,9 @@ export const DEFAULT_GATING_THRESHOLDS: GatingThresholds = {
   fallbackThreshold: 0.60,
 };
 
+export type SignerSource = 'team imitation' | 'fluent ISL signer' | 'dataset signer';
+export type SignerFluency = 'none' | 'learner' | 'fluent';
+
 export interface CaptureTakeMetadata {
   schemaVersion: '1.0.0';
   takeId: string;
@@ -63,6 +66,8 @@ export interface CaptureTakeMetadata {
   signLabel: string;
   dominantHand: 'left' | 'right' | 'ambidextrous';
   lighting: 'bright' | 'normal' | 'low';
+  source?: SignerSource;
+  fluency?: SignerFluency;
   consentConfirmed: boolean;
   capturedAt: string;
   fpsEstimate: number;

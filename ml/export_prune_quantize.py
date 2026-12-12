@@ -263,7 +263,9 @@ def run_export_prune_quantize(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export, prune, fine-tune & INT8 quantise SignTCN")
     parser.add_argument("--checkpoint", type=Path, default=Path("artifacts/checkpoints/sign_tcn_fp32.pt"))
-    parser.add_argument("--data", nargs="*", default=[], help="Capture JSON files")
+    parser.add_argument("--data", nargs="*", default=[], help="Capture JSON files or directories")
+    parser.add_argument("--collection-log", type=Path, default=None)
+    parser.add_argument("--signers-csv", type=Path, default=Path("data/signers.csv"))
     parser.add_argument("--synthetic", action="store_true", help="Use synthetic dataset")
     parser.add_argument("--keep-ratio", type=float, default=0.5)
     parser.add_argument("--finetune-epochs", type=int, default=15)
@@ -272,13 +274,19 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.data:
-        samples = load_capture_files(args.data)
+        samples = load_capture_files(args.data, collection_log=args.collection_log)
     elif args.synthetic:
         samples = generate_synthetic_dataset(num_signers=12, takes_per_class_per_signer=4, seed=args.seed)
     else:
         raise SystemExit("Provide --data or --synthetic for fine-tuning.")
 
-    train_s, val_s, _ = signer_wise_split(samples, val_ratio=0.2, test_ratio=0.2, seed=args.seed)
+    train_s, val_s, _ = signer_wise_split(
+        samples,
+        val_ratio=0.2,
+        test_ratio=0.2,
+        seed=args.seed,
+        signers_csv=args.signers_csv,
+    )
     manifest = run_export_prune_quantize(
         args.checkpoint,
         train_s,

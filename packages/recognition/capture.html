@@ -26,13 +26,26 @@
       </div>
       <div>
         <div id="status">Idle</div>
-        <label>Signer ID <input id="signerId" placeholder="e.g. signer_01" /></label>
+        <label>Signer ID <input id="signerId" placeholder="e.g. S01" /></label>
         <label>Sign Class <select id="signLabel"></select></label>
         <label>Dominant Hand
           <select id="dominantHand">
             <option value="right">Right</option>
             <option value="left">Left</option>
-            <option value="ambidextrous">Ambidextrous</option>
+          </select>
+        </label>
+        <label>Source
+          <select id="source">
+            <option value="team imitation">team imitation</option>
+            <option value="fluent ISL signer">fluent ISL signer</option>
+            <option value="dataset signer">dataset signer</option>
+          </select>
+        </label>
+        <label>Fluency
+          <select id="fluency">
+            <option value="none">none</option>
+            <option value="learner">learner</option>
+            <option value="fluent">fluent</option>
           </select>
         </label>
         <label>Lighting
@@ -47,7 +60,8 @@
           <button id="btnCamera">1. Start Camera</button>
           <button id="btnRecordStart">2. Record Take</button>
           <button id="btnRecordStop">3. Stop Take</button>
-          <button id="btnExport">4. Export JSON</button>
+          <button id="btnExport">4. Export Session JSON</button>
+          <button id="btnExportVardhan">5. Export Vardhan QA Files</button>
         </div>
         <h3>Recorded Takes</h3>
         <div id="takeList"></div>

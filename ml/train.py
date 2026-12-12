@@ -192,7 +192,9 @@ def train_pipeline(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train SignalCare sign classifier (Puneeth)")
-    parser.add_argument("--data", nargs="*", default=[], help="Capture JSON files from LandmarkCaptureTool")
+    parser.add_argument("--data", nargs="*", default=[], help="Capture JSON files or directories")
+    parser.add_argument("--collection-log", type=Path, default=None, help="Optional collection_log.csv to skip rejected takes")
+    parser.add_argument("--signers-csv", type=Path, default=Path("data/signers.csv"), help="Optional signers.csv split mapping")
     parser.add_argument("--synthetic", action="store_true", help="Use synthetic dataset for pipeline verification")
     parser.add_argument("--arch", choices=["tcn", "gru"], default="tcn")
     parser.add_argument("--epochs", type=int, default=35)
@@ -202,13 +204,19 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.data:
-        samples = load_capture_files(args.data)
+        samples = load_capture_files(args.data, collection_log=args.collection_log)
     elif args.synthetic:
         samples = generate_synthetic_dataset(num_signers=12, takes_per_class_per_signer=4, seed=args.seed)
     else:
-        raise SystemExit("Provide --data <json files...> or --synthetic for verification.")
+        raise SystemExit("Provide --data <json files or dir...> or --synthetic for verification.")
 
-    train_s, val_s, test_s = signer_wise_split(samples, val_ratio=0.2, test_ratio=0.2, seed=args.seed)
+    train_s, val_s, test_s = signer_wise_split(
+        samples,
+        val_ratio=0.2,
+        test_ratio=0.2,
+        seed=args.seed,
+        signers_csv=args.signers_csv,
+    )
     summary = train_pipeline(
         train_s,
         val_s,

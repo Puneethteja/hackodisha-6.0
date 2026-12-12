@@ -5,6 +5,8 @@ import type {
   LandmarkFrame,
   Point3D,
   QualityHint,
+  SignerFluency,
+  SignerSource,
 } from './contract.js';
 import { LandmarkExtractor, type LandmarkExtractorOptions } from './landmarks.js';
 import { CLASSES, NUM_HAND_LANDMARKS, POSE_LANDMARK_INDICES } from './vocab.js';
@@ -14,6 +16,8 @@ export interface CaptureTakeInput {
   signLabel: string;
   dominantHand?: 'left' | 'right' | 'ambidextrous';
   lighting?: 'bright' | 'normal' | 'low';
+  source?: SignerSource;
+  fluency?: SignerFluency;
   consentConfirmed: boolean;
   notes?: string;
 }
@@ -156,6 +160,8 @@ export class LandmarkCaptureTool {
       signLabel: this.activeInput.signLabel,
       dominantHand: this.activeInput.dominantHand ?? 'right',
       lighting: this.activeInput.lighting ?? 'normal',
+      source: this.activeInput.source ?? 'team imitation',
+      fluency: this.activeInput.fluency ?? 'none',
       consentConfirmed: this.activeInput.consentConfirmed,
       capturedAt: new Date().toISOString(),
       fpsEstimate: estimateFps(normalizedFrames),
@@ -208,6 +214,88 @@ export class LandmarkCaptureTool {
     const payload = this.buildExportPayload();
     return JSON.stringify(payload, null, pretty ? 2 : 0);
   }
+
+  /**
+   * Exports all recorded takes in Vardhan's per-take QA format (`scripts/qa_takes.py` & `extract_landmarks.py`).
+   * Each entry contains `{ filename, payload }` ready to save into `data/takes/` and run through `qa_takes.py`.
+   */
+  exportVardhanTakes(): { filename: string; payload: Record<string, unknown> }[] {
+    const counters = new Map<string, number>();
+    return this.takes.map((take) => {
+      const key = `${take.metadata.signerId}_${take.metadata.signLabel}`;
+      const takeNum = (counters.get(key) ?? 0) + 1;
+      counters.set(key, takeNum);
+
+      const nSrc = take.frames.length;
+      const missingFrames = take.frames.filter(
+        (fr) => !fr.leftHand && !fr.rightHand
+      ).length;
+      const missingFrac = nSrc > 0 ? Math.round((missingFrames / nSrc) * 1000) / 1000 : 1;
+
+      const sampledFrames = resampleTakeTo30(take.frames).map((fr) => {
+        const pose33: number[][] = Array.from({ length: 33 }, () => [0, 0, 0, 0]);
+        take.poseIndices.forEach((poseIdx, slot) => {
+          const pt = fr.pose[slot];
+          if (pt) {
+            pose33[poseIdx] = [
+              Math.round(pt.x * 1e5) / 1e5,
+              Math.round(pt.y * 1e5) / 1e5,
+              Math.round(pt.z * 1e5) / 1e5,
+              1.0,
+            ];
+          }
+        });
+        return {
+          pose: pose33,
+          left_hand: fr.leftHand
+            ? fr.leftHand.map((p) => [
+                Math.round(p.x * 1e5) / 1e5,
+                Math.round(p.y * 1e5) / 1e5,
+                Math.round(p.z * 1e5) / 1e5,
+              ])
+            : null,
+          right_hand: fr.rightHand
+            ? fr.rightHand.map((p) => [
+                Math.round(p.x * 1e5) / 1e5,
+                Math.round(p.y * 1e5) / 1e5,
+                Math.round(p.z * 1e5) / 1e5,
+              ])
+            : null,
+        };
+      });
+
+      const handedness = take.metadata.dominantHand === 'left' ? 'left' : 'right';
+      const meta = {
+        signer_code: take.metadata.signerId,
+        sign: take.metadata.signLabel,
+        take: takeNum,
+        source: take.metadata.source ?? 'team imitation',
+        handedness,
+        fluency: take.metadata.fluency ?? 'none',
+        device_lighting: take.metadata.lighting,
+        fps_src: take.metadata.fpsEstimate || 30.0,
+        n_frames_src: nSrc,
+        hands_missing_frac: missingFrac,
+        qa_flag: missingFrac > 0.3 ? 'REVIEW' : 'ok',
+      };
+      const padded = String(takeNum).padStart(2, '0');
+      return {
+        filename: `${take.metadata.signerId}_${take.metadata.signLabel}_${padded}.json`,
+        payload: { meta, frames: sampledFrames },
+      };
+    });
+  }
+}
+
+function resampleTakeTo30(frames: LandmarkFrame[]): LandmarkFrame[] {
+  if (frames.length === 0) return [];
+  if (frames.length === 30) return frames;
+  const out: LandmarkFrame[] = [];
+  for (let i = 0; i < 30; i++) {
+    const idx = Math.round((i * (frames.length - 1)) / 29);
+    out.push(frames[idx]!);
+  }
+  return out;
 }
 
 /**

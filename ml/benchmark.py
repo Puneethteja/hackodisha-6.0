@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import time
 from pathlib import Path
@@ -15,7 +16,9 @@ from ml.dataset import (
     signer_wise_split,
 )
 from ml.features import resample_static_sequence, static_to_position_velocity
-from ml.vocab import FEATURE_DIM, SEQUENCE_LENGTH
+from ml.vocab import CLASSES, FEATURE_DIM, SEQUENCE_LENGTH
+
+NON_ACTIONABLE = {"NO-SIGN", "UNKNOWN"}
 
 
 def _percentile(values: list[float], p: float) -> float:
@@ -26,6 +29,26 @@ def _percentile(values: list[float], p: float) -> float:
     return s[idx]
 
 
+def _softmax(logits: np.ndarray) -> np.ndarray:
+    shifted = logits - np.max(logits)
+    exps = np.exp(shifted)
+    return exps / np.sum(exps)
+
+
+def _confidence_gate(probs: np.ndarray) -> tuple[str, str, float, float]:
+    order = np.argsort(probs)[::-1]
+    c1 = CLASSES[int(order[0])]
+    p1 = float(probs[int(order[0])])
+    p2 = float(probs[int(order[1])]) if len(order) > 1 else 0.0
+    if c1 in NON_ACTIONABLE:
+        return c1, "retry", p1, p2
+    if p1 >= 0.85 and (p1 - p2) >= 0.20:
+        return c1, "single", p1, p2
+    if p1 >= 0.60:
+        return c1, "top2", p1, p2
+    return c1, "retry", p1, p2
+
+
 def benchmark_onnx_variant(
     name: str,
     model_path: Path,
@@ -33,6 +56,7 @@ def benchmark_onnx_variant(
     test_x: np.ndarray,
     test_y: np.ndarray,
     *,
+    preds_csv_path: Path | None = None,
     load_runs: int = 10,
     latency_iters: int = 300,
 ) -> dict[str, Any]:
@@ -53,7 +77,6 @@ def benchmark_onnx_variant(
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name
 
-    # Latency benchmark on single-sample inference (batch=1)
     sample = test_x[:1].astype(np.float32)
     for _ in range(15):
         sess.run([output_name], {input_name: sample})
@@ -64,17 +87,37 @@ def benchmark_onnx_variant(
         sess.run([output_name], {input_name: sample})
         latencies.append((time.perf_counter() - t0) * 1000.0)
 
-    # Unseen-signer accuracy evaluation
     top1_hits = 0
     top3_hits = 0
+    pred_rows: list[dict[str, Any]] = []
     for i in range(len(test_x)):
         logits = sess.run([output_name], {input_name: test_x[i : i + 1]})[0][0]
+        probs = _softmax(logits)
         top3 = np.argsort(logits)[::-1][:3]
         target = int(test_y[i])
         if int(top3[0]) == target:
             top1_hits += 1
         if target in top3.tolist():
             top3_hits += 1
+
+        pred_label, decision, p1, p2 = _confidence_gate(probs)
+        pred_rows.append(
+            {
+                "split": "test",
+                "y_true": CLASSES[target],
+                "y_pred": pred_label,
+                "decision": decision,
+                "p1": round(p1, 4),
+                "p2": round(p2, 4),
+            }
+        )
+
+    if preds_csv_path is not None:
+        preds_csv_path.parent.mkdir(parents=True, exist_ok=True)
+        with preds_csv_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["split", "y_true", "y_pred", "decision", "p1", "p2"])
+            writer.writeheader()
+            writer.writerows(pred_rows)
 
     n = max(len(test_x), 1)
     return {
@@ -134,15 +177,22 @@ def run_benchmark(
         ("pruned_int8", Path(manifest["models"]["pruned_int8"]), manifest["pruned_params"]),
     ]
 
+    report_dir.mkdir(parents=True, exist_ok=True)
     rows = [
-        benchmark_onnx_variant(name, path, params, test_x, test_y)
+        benchmark_onnx_variant(
+            name,
+            path,
+            params,
+            test_x,
+            test_y,
+            preds_csv_path=report_dir / f"preds_{name}.csv",
+        )
         for name, path, params in variants
     ]
 
     is_synthetic = all(s.is_synthetic for s in test_samples)
     md = format_markdown_table(rows, is_synthetic=is_synthetic)
 
-    report_dir.mkdir(parents=True, exist_ok=True)
     with (report_dir / "prune_benchmark.json").open("w", encoding="utf-8") as f:
         json.dump({"is_synthetic_only": is_synthetic, "results": rows}, f, indent=2)
     with (report_dir / "prune_benchmark.md").open("w", encoding="utf-8") as f:
@@ -155,18 +205,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark float32, pruned, and INT8 ONNX models")
     parser.add_argument("--manifest", type=Path, default=Path("artifacts/models/manifest.json"))
     parser.add_argument("--data", nargs="*", default=[])
+    parser.add_argument("--collection-log", type=Path, default=None)
+    parser.add_argument("--signers-csv", type=Path, default=Path("data/signers.csv"))
     parser.add_argument("--synthetic", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
     if args.data:
-        samples = load_capture_files(args.data)
+        samples = load_capture_files(args.data, collection_log=args.collection_log)
     elif args.synthetic:
         samples = generate_synthetic_dataset(num_signers=12, takes_per_class_per_signer=4, seed=args.seed)
     else:
         raise SystemExit("Provide --data or --synthetic for unseen-signer benchmark.")
 
-    _, _, test_s = signer_wise_split(samples, val_ratio=0.2, test_ratio=0.2, seed=args.seed)
+    _, _, test_s = signer_wise_split(
+        samples,
+        val_ratio=0.2,
+        test_ratio=0.2,
+        seed=args.seed,
+        signers_csv=args.signers_csv,
+    )
     res = run_benchmark(args.manifest, test_s)
     print(res["markdown"])
 

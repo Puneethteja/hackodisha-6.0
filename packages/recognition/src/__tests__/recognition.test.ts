@@ -172,12 +172,12 @@ describe('Segmentation State Machine (IDLE -> SIGNING -> COMPLETE)', () => {
 });
 
 describe('Landmark Capture Tool Export', () => {
-  it('enforces consent and exports strictly landmarks-only JSON', () => {
+  it('enforces consent and exports strictly landmarks-only JSON (plus Vardhan QA format)', () => {
     const tool = new LandmarkCaptureTool();
     expect(() =>
       tool.startTake({
-        signerId: 's1',
-        signLabel: 'PAIN',
+        signerId: 'S01',
+        signLabel: 'WEAKNESS',
         consentConfirmed: false,
       })
     ).toThrow(/consent/i);
@@ -185,6 +185,9 @@ describe('Landmark Capture Tool Export', () => {
     const parsed = JSON.parse(tool.exportJSON()) as Record<string, unknown>;
     expect(validateCaptureExport(parsed).valid).toBe(true);
     expect(JSON.stringify(parsed)).not.toMatch(/videoBlob|data:image|base64/i);
+    expect(CLASSES).toContain('WEAKNESS');
+    expect(CLASSES).toContain('BLOOD-PRESSURE');
+    expect(tool.exportVardhanTakes()).toEqual([]);
   });
 });
 
