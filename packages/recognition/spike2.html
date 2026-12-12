@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spike 2 — onnxruntime-web Load &amp; Inference Latency</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #0f172a; color: #f8fafc; }
+      textarea { width: 100%; max-width: 640px; height: 90px; background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 0.5rem; }
+      pre { background: #1e293b; padding: 1rem; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Phase 1 Spike 2: onnxruntime-web Model Load &amp; Inference Latency</h1>
+    <p>Enter ONNX model URLs (one per line):</p>
+    <textarea id="modelUrls">/models/sign_classifier_fp32.onnx
+/models/sign_classifier_pruned_fp32.onnx
+/models/sign_classifier_pruned_int8.onnx</textarea>
+    <div style="margin: 0.75rem 0;">
+      <button id="btnRun">Run 100-Iteration Benchmark</button>
+    </div>
+    <pre id="output">Ready.</pre>
+    <script type="module" src="/src/spike2.ts"></script>
+  </body>
+</html>

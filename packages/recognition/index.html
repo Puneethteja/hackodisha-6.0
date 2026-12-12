@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignalCare — Recognition &amp; ML Tools (Puneeth)</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; background: #0f172a; color: #f8fafc; max-width: 720px; }
+      a { color: #38bdf8; text-decoration: none; font-weight: 600; }
+      a:hover { text-decoration: underline; }
+      .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1rem 1.25rem; margin-top: 1rem; }
+      p { color: #cbd5e1; margin: 0.4rem 0 0; font-size: 0.95rem; }
+    </style>
+  </head>
+  <body>
+    <h1>SignalCare — Puneeth ML &amp; Browser Recognition Tools</h1>
+    <div class="card">
+      <a href="/capture.html">1. In-App Landmark Capture Tool</a>
+      <p>MediaPipe Hand &amp; Pose landmarks-only recording with JSON export (zero video stored).</p>
+    </div>
+    <div class="card">
+      <a href="/spike1.html">2. Phase 1 Spike 1 — Browser Landmark FPS</a>
+      <p>Measures MediaPipe Hand + Pose FPS and extraction latency on target hardware (15 fps target).</p>
+    </div>
+    <div class="card">
+      <a href="/spike2.html">3. Phase 1 Spike 2 — onnxruntime-web Latency</a>
+      <p>Measures load time and single-inference latency across FP32, pruned FP32, and INT8 ONNX variants.</p>
+    </div>
+  </body>
+</html>
