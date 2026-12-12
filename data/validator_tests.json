@@ -1,0 +1,158 @@
+[
+  {
+    "id": "VT1",
+    "name": "reject_frequency_mismatch",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "per_day": 3,
+        "timing": "after_food"
+      }
+    },
+    "transcript": "Take this tablet twice a day after food.",
+    "expected_valid": false
+  },
+  {
+    "id": "VT2",
+    "name": "reject_dose_mismatch",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "dose_mg": 250,
+        "per_day": 2
+      }
+    },
+    "transcript": "Take paracetamol 500 mg twice daily after food for three days.",
+    "expected_valid": false
+  },
+  {
+    "id": "VT3",
+    "name": "reject_hallucinated_drug",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "drug": "amoxicillin",
+        "per_day": 2
+      }
+    },
+    "transcript": "Take paracetamol 500 mg twice daily after food.",
+    "expected_valid": false
+  },
+  {
+    "id": "VT4",
+    "name": "reject_followup_days_mismatch",
+    "card": {
+      "type": "FOLLOW_UP",
+      "params": {
+        "days": 5
+      }
+    },
+    "transcript": "Come back after three days.",
+    "expected_valid": false
+  },
+  {
+    "id": "VT5",
+    "name": "accept_hindi_word_do_after_food",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "per_day": 2,
+        "timing": "after_food"
+      }
+    },
+    "transcript": "दिन में दो बार खाने के बाद दवाई लें।",
+    "expected_valid": true
+  },
+  {
+    "id": "VT6",
+    "name": "accept_hinglish_word_teen",
+    "card": {
+      "type": "FOLLOW_UP",
+      "params": {
+        "days": 3
+      }
+    },
+    "transcript": "Teen din baad wapas aana.",
+    "expected_valid": true
+  },
+  {
+    "id": "VT7",
+    "name": "accept_hinglish_week_7_days",
+    "card": {
+      "type": "FOLLOW_UP",
+      "params": {
+        "days": 7
+      }
+    },
+    "transcript": "Ek hafte baad dobara dikhana.",
+    "expected_valid": true
+  },
+  {
+    "id": "VT8",
+    "name": "accept_hindi_word_teen",
+    "card": {
+      "type": "FOLLOW_UP",
+      "params": {
+        "days": 3
+      }
+    },
+    "transcript": "तीन दिन बाद वापस आइए।",
+    "expected_valid": true
+  },
+  {
+    "id": "VT9",
+    "name": "accept_english_full_medication",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "drug": "paracetamol",
+        "dose_mg": 500,
+        "per_day": 2,
+        "timing": "after_food",
+        "days": 3
+      }
+    },
+    "transcript": "Take paracetamol 500 mg twice daily after food for three days.",
+    "expected_valid": true
+  },
+  {
+    "id": "VT10",
+    "name": "accept_devanagari_numerals",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "dose_mg": 500,
+        "per_day": 2,
+        "days": 3
+      }
+    },
+    "transcript": "दिन में २ बार ५०० mg दवाई ३ दिन तक लें।",
+    "expected_valid": true
+  },
+  {
+    "id": "VT11",
+    "name": "accept_hinglish_standalone_ek",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "per_day": 1,
+        "timing": "after_food"
+      }
+    },
+    "transcript": "Din mein ek baar khane ke baad lena.",
+    "expected_valid": true
+  },
+  {
+    "id": "VT12",
+    "name": "accept_english_once_a_day",
+    "card": {
+      "type": "MEDICATION",
+      "params": {
+        "per_day": 1,
+        "timing": "after_food"
+      }
+    },
+    "transcript": "Take this syrup once a day after dinner.",
+    "expected_valid": true
+  }
+]

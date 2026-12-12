@@ -26,3 +26,11 @@ artifacts/checkpoints/
 !.env.example
 .DS_Store
 Thumbs.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.mp4
+*.mov
+*.avi

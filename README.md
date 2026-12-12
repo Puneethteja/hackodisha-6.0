@@ -2,899 +2,1159 @@
 
 **Breaking the Communication Barrier in Healthcare**
 
-SIGNAL CARE is a proposed AI-assisted, tablet-based clinical communication platform for deaf and hard-of-hearing patients and healthcare professionals. It is designed around Indian Sign Language (ISL), computer vision, speech recognition, structured symptom capture, and accessible doctor-to-patient communication.
+SIGNAL CARE is a proposed tablet-based, AI-assisted clinical communication platform for deaf and hard-of-hearing patients and healthcare professionals. Its two-way design is intended to support a limited, validated Indian Sign Language (ISL) vocabulary for patient intake and to provide accessible, clinician-approved instructions to patients.
 
-> **Implementation status:** This repository is currently empty. This document is the technical blueprint for future development, not documentation of a working application. All features, APIs, database collections, architecture components, and deployment choices described below are planned unless explicitly stated otherwise.
+> **Implementation status:** The repository is currently empty. This README is a development blueprint based on the Team Plan, Track Strategy and Architecture document (PRD v1.1, 11 Dec 2026) and is not documentation of a deployed or implemented application. Every feature described below is proposed unless implementation evidence is later added.
 
 ## Table of Contents
 
-- [Project Overview](#project-overview)
-- [Understanding the Problem](#understanding-the-problem)
-- [Proposed Solution](#proposed-solution)
-- [Core Features and Modules](#core-features-and-modules)
-- [Complete System Architecture](#complete-system-architecture)
-- [End-to-End Workflow Diagrams](#end-to-end-workflow-diagrams)
-- [Technology Stack](#technology-stack)
-- [ISL Dataset and Model Strategy](#isl-dataset-and-model-strategy)
-- [Proposed Backend Architecture](#proposed-backend-architecture)
-- [Proposed API Design](#proposed-api-design)
-- [Proposed Database Design](#proposed-database-design)
-- [Frontend Design and User Experience](#frontend-design-and-user-experience)
-- [Medical Safety and Privacy](#medical-safety-and-privacy)
-- [Development Roadmap](#development-roadmap)
-- [Team Responsibilities](#team-responsibilities)
-- [Testing Strategy](#testing-strategy)
-- [Deployment Strategy](#deployment-strategy)
-- [Known Challenges and Future Scope](#known-challenges-and-future-scope)
-- [References and Acknowledgements](#references-and-acknowledgements)
+- [1. Project Identity](#1-project-identity)
+- [2. Architectural Principles](#2-architectural-principles)
+- [3. Final Technology Architecture](#3-final-technology-architecture)
+- [4. Complete System Architecture](#4-complete-system-architecture)
+- [5. Patient-to-Doctor Workflow](#5-patient-to-doctor-workflow)
+- [6. Doctor-to-Patient Workflow](#6-doctor-to-patient-workflow)
+- [7. Sponsor Track Integration](#7-sponsor-track-integration)
+- [8. Team Structure](#8-team-structure)
+- [9. Interface Contracts](#9-interface-contracts)
+- [10. Proposed API Design](#10-proposed-api-design)
+- [11. Proposed Database Architecture](#11-proposed-database-architecture)
+- [12. Offline-First Design](#12-offline-first-design)
+- [13. Privacy and Security](#13-privacy-and-security)
+- [14. Data Collection and Model Evaluation](#14-data-collection-and-model-evaluation)
+- [15. Development Roadmap](#15-development-roadmap)
+- [16. Sponsor Judge Demonstration](#16-sponsor-judge-demonstration)
+- [17. Risks and Open Questions](#17-risks-and-open-questions)
+- [18. Required Mermaid Diagrams](#18-required-mermaid-diagrams)
 
-## Project Overview
+---
 
-### Project Name and Tagline
+## 1. Project Identity
 
-- **Name:** SIGNAL CARE
-- **Tagline:** Breaking the Communication Barrier in Healthcare
-- **Category:** AI, healthcare accessibility, computer vision, natural language processing
+### 1.1 Problem
 
-### Problem Statement
+Deaf and hard-of-hearing patients can struggle to communicate pain location, onset, duration, severity, associated symptoms and other medically relevant details in busy hospitals or clinics. Communication gaps can delay intake and lead to incomplete or misunderstood information.
 
-Deaf and hard-of-hearing patients can struggle to communicate accurately in busy hospitals, clinics, and emergency departments when qualified sign-language interpreters are unavailable. A consultation may require detailed information such as:
+### 1.2 Proposed Solution
 
-- symptom location;
-- onset and duration;
-- severity;
-- associated symptoms;
-- relevant medical history;
-- allergies and current medications.
+**Patient to doctor:**
 
-Missed or ambiguous information can delay triage, create misunderstandings, and prevent a doctor from giving clear instructions.
+`Camera -> MediaPipe -> landmark extraction -> ONNX recognition -> confidence gate -> patient confirmation -> slot engine -> clinical report`
 
-### Proposed Solution
+**Doctor to patient:**
 
-SIGNAL CARE proposes a two-way communication workflow:
+`Doctor speech -> Gnani Vachana STT -> live transcript -> parser or optional FeatherlessAI drafter -> shared validator -> doctor approval -> visual cards/captions`
 
-1. The patient uses a tablet camera to make supported ISL signs.
-2. MediaPipe extracts landmarks and a temporal model recognizes candidate signs.
-3. Symptom intelligence converts recognized information into structured clinical fields.
-4. The clarification engine identifies missing or uncertain fields and asks visual follow-up questions.
-5. The patient confirms or corrects the generated summary.
-6. The doctor reviews a clinical intake report and any emergency flags.
-7. The doctor speaks to the patient, and speech recognition produces captions.
-8. Instructions are simplified, represented with pictograms, and, when approved and available, accompanied by verified ISL video.
+The platform assists clinical communication. It does not diagnose, prescribe or replace qualified interpreters or medical professionals.
 
-The system is intended to assist, not replace, qualified interpreters or medical professionals.
+### 1.3 Target Users
 
-### Objectives
+- Deaf and hard-of-hearing patients
+- Doctors and nurses
+- Triage and reception staff
+- Clinical accessibility staff
+- Controlled hospital or clinic demonstrations
 
-- Reduce avoidable communication gaps during clinical intake.
-- Convert a limited set of validated healthcare signs into structured data.
-- Surface uncertainty instead of silently guessing.
-- Produce a patient-confirmed summary for clinician review.
-- Present doctor instructions in accessible text and visual formats.
-- Keep human verification and clinical judgment central to every high-risk decision.
+### 1.4 Product Principles
 
-### Target Users
+- Recognition is limited to a validated, bounded ISL vocabulary.
+- Recognition remains uncertain until the patient confirms it.
+- The browser performs patient-side recognition.
+- The backend uses deterministic rules for patient intake.
+- Doctor-facing AI is optional.
+- Human clinical review is mandatory.
 
-- Deaf and hard-of-hearing patients.
-- Doctors and nurses.
-- Triage and reception staff.
-- Clinical accessibility coordinators.
-- Hospitals or clinics piloting controlled communication workflows.
+---
 
-### Expected Impact
+## 2. Architectural Principles
 
-The proposed impact is faster, more complete, and more accessible communication for a clearly bounded set of supported healthcare topics. It is not intended to provide diagnosis or replace interpreter services.
+### 2.1 No LLM in Patient-to-Doctor Processing
 
-### Core Differentiators
+The patient-to-doctor pipeline must not use an LLM. It uses:
 
-- Two-way patient and doctor communication rather than one-way translation.
-- Structured symptom extraction rather than free text alone.
-- Explicit confidence handling and patient confirmation.
-- Clinician-approved emergency warning rules.
-- Visual clarification and pictogram support.
+1. browser camera input;
+2. MediaPipe landmarks;
+3. a temporal ONNX sign classifier;
+4. confidence gating;
+5. patient confirmation;
+6. a rule-based slot engine;
+7. a confirmed-slot clinical report.
 
-## Understanding the Problem
+### 2.2 Recognition Runs in the Tablet Browser
 
-Ordinary text translation tools do not provide a complete clinical communication workflow. They may:
+The React/TypeScript Chrome PWA uses:
 
-- lack reliable ISL support;
-- miss facial grammar and temporal sign context;
-- fail in low-light or high-motion clinical environments;
-- treat uncertain output as if it were certain;
-- omit missing symptom fields;
-- provide no patient confirmation or clinician review;
-- store sensitive information without a defined retention model.
+- MediaPipe Hand Landmarker;
+- MediaPipe Pose Landmarker;
+- ONNX Runtime Web;
+- a pruned and INT8-quantized temporal model.
 
-Healthcare communication therefore requires domain-constrained recognition, accessible interaction design, uncertainty management, human review, and clear privacy controls.
+The backend must not receive patient camera frames or raw patient video.
 
-## Proposed Solution
+### 2.3 Never Guess a Sign
 
-### Patient-to-Doctor Workflow
+Recognition returns top-three candidates and also supports appropriate NO-SIGN and UNKNOWN handling.
 
-**ISL recognition -> symptom extraction -> clarification -> patient confirmation -> clinical report**
+Initial tuning values:
 
-The patient is presented with large visual prompts and can respond through signs, yes/no controls, or other accessible input. Recognition output remains a candidate until the patient confirms it.
+| Value | Initial value | Status |
+|---|---:|---|
+| Confidence threshold | `0.85` | Initial tuning target |
+| Top-two margin | `0.20` | Initial tuning target |
+| Starting/recovery threshold | `0.60` | Initial tuning target |
 
-### Doctor-to-Patient Workflow
+These values are not measured performance results. If confidence is low or candidates are ambiguous:
 
-**Doctor speech -> transcription -> text simplification -> visual instructions/captions -> verified ISL content**
+- ask for a repeat;
+- show manual visual options;
+- keep the candidate unconfirmed;
+- do not enter clinical facts into the final report.
 
-The doctor uses the dashboard or microphone workflow to communicate. Transcribed text should be presented as editable output so a clinician can confirm it before patient-facing delivery.
+### 2.4 Mandatory Patient Confirmation
 
-## Core Features and Modules
+Every recognized clinical slot must include provenance and confirmation state. A report contains only confirmed slots.
 
-### Module 1: Real-Time ISL Recognition
-
-**Purpose:** Recognize a limited, validated set of healthcare-related ISL signs.
-
-**User interaction:**
-
-- Camera permission is requested explicitly.
-- The patient is shown frame guidance and landmark-tracking feedback.
-- Recognition status is displayed without excessive clinical jargon.
-- Low-confidence or unrecognized signs trigger a correction or alternate input.
-
-**Technical approach:**
-
-- Capture frames from a tablet camera.
-- Use MediaPipe for hand, pose, and selected facial landmarks.
-- Normalize coordinates and reject poor-quality frames.
-- Construct temporal sequences.
-- Classify the sequence with an initially proposed LSTM or TCN model.
-- Return the candidate label, confidence, and supporting metadata.
-
-**Required input:** Video frames and camera permissions. **Output:** A candidate sign and confidence score. **Dependencies:** Computer vision, temporal recognition, confirmation, and patient-session services.
-
-**Status:** Proposed, not implemented.
-
-### Module 2: Medical Symptom Intelligence
-
-**Purpose:** Convert confirmed sign sequences into structured clinical intake fields.
-
-**Potential fields include:**
-
-- symptom or concern;
-- body location;
-- onset and duration;
-- severity;
-- associated symptoms;
-- relevant medical history;
-- allergies;
-- current medications.
-
-**Technical approach:** Validate recognized terms against a constrained healthcare vocabulary, aggregate session context, and use structured-output processing only for permitted fields. No autonomous diagnosis is planned.
-
-**Status:** Proposed, not implemented.
-
-### Module 3: Intelligent Clarification Engine
-
-**Purpose:** Identify missing fields and ask the smallest useful set of follow-up questions.
-
-**Technical approach:**
-
-- Compare extracted values against a clinician-approved field template.
-- Rank missing fields by clinical relevance.
-- Generate visual cards or constrained answer choices.
-- Accept patient correction and repeat confirmation.
-- Avoid repeated questions and unsupported assumptions.
-
-**Status:** Proposed, not implemented.
-
-### Module 4: Doctor-to-Patient Communication
-
-**Purpose:** Make doctor instructions accessible in text and visual formats.
-
-**Technical approach:**
-
-- Capture and transcribe approved doctor speech.
-- Let the clinician review and edit transcription.
-- Simplify language according to a controlled healthcare terminology policy.
-- Display large captions and pictograms.
-- Optionally show clinician-verified ISL video for supported instructions.
-
-**Status:** Proposed, not implemented.
-
-### Module 5: Emergency Priority Assistance
-
-**Purpose:** Flag clinician-approved warning patterns for immediate human attention.
-
-**Technical approach:**
-
-- Apply conservative rules to confirmed symptom fields.
-- Attach an emergency flag to the session.
-- Notify assigned clinical staff through the dashboard or an approved alert channel.
-- Always require human review and follow local emergency procedures.
-
-**Status:** Proposed, not implemented. Notification channels and rules will require clinical approval.
-
-### Module 6: Doctor Dashboard
-
-**Purpose:** Present an accessible patient summary to authorized clinical staff.
-
-**Expected sections:**
-
-- active patient sessions;
-- patient-confirmed symptoms;
-- duration and severity;
-- associated symptoms and history;
-- pending clarification;
-- recognition confidence;
-- emergency flags;
-- report review and clinical notes.
-
-**Status:** Proposed, not implemented.
-
-### Module 7: Session Management
-
-**Purpose:** Coordinate consent, communication history, reports, and retention.
-
-**Technical approach:**
-
-- Create a session for an authenticated or otherwise approved clinical workflow.
-- Record structured events rather than storing raw video by default.
-- Manage consent and retention state.
-- Support report generation and authorized review.
-- Define deletion and export behavior before pilot deployment.
-
-**Status:** Proposed, not implemented.
-
-## Complete System Architecture
-
-```mermaid
-flowchart LR
-    subgraph Users
-        P[Patient and Tablet]
-        D[Doctor and Dashboard]
-    end
-
-    subgraph Security["Security and Access"]
-        Auth[Authentication and Authorization]
-        Consent[Consent and Audit Controls]
-    end
-
-    subgraph Frontend["Frontend - Proposed"]
-        PK[Patient Kiosk]
-        DD[Doctor Dashboard]
-    end
-
-    subgraph Backend["Backend API - Proposed FastAPI"]
-        API[REST and WebSocket API]
-        Session[Patient Session Service]
-        Speech[Speech Processing Service]
-        Report[Clinical Report Service]
-        Emergency[Emergency Escalation Service]
-    end
-
-    subgraph AI["AI and CV Services - Proposed"]
-        CV[Computer Vision Service]
-        MP[MediaPipe Landmarks]
-        Recognition[Temporal ISL Recognition]
-        Symptom[Symptom Intelligence]
-        Clarify[Clarification Engine]
-    end
-
-    subgraph Data["Data Layer - Proposed"]
-        Mongo[(MongoDB)]
-        Media[(Approved Media Storage)]
-    end
-
-    P --> PK
-    D --> DD
-    PK --> Auth
-    DD --> Auth
-    Auth --> API
-    Consent --> API
-    API --> Session
-    PK -->|Frames and controls| CV
-    CV --> MP
-    MP --> Recognition
-    Recognition -->|Candidate sign and confidence| Symptom
-    Symptom --> Clarify
-    Clarify -->|Questions and confirmation| PK
-    Clarify --> Report
-    Report --> Mongo
-    Session --> Mongo
-    Speech -->|Patient-facing instructions| PK
-    D -->|Speech| Speech
-    DD -->|Report review| Report
-    Emergency --> DD
-```
-
-The architecture is a recommendation. Component names and technologies require implementation confirmation.
-
-## End-to-End Workflow Diagrams
-
-### A. Patient-to-Doctor Flowchart
-
-```mermaid
-flowchart TD
-    Start[Start patient session] --> Consent{Camera and data consent}
-    Consent -->|Declined| Accessible[Offer alternate communication]
-    Consent -->|Approved| Camera[Open tablet camera]
-    Camera --> Permission{Camera permitted?}
-    Permission -->|No| Guidance[Show permission instructions]
-    Guidance --> Permission
-    Permission -->|Yes| Frames[Capture video frames]
-    Frames --> Quality{Frames usable?}
-    Quality -->|No| Feedback[Show repositioning guidance]
-    Feedback --> Frames
-    Quality -->|Yes| Landmarks[Extract MediaPipe landmarks]
-    Landmarks --> Sequence[Build temporal sequence]
-    Sequence --> Recognize[Recognize candidate sign]
-    Recognize --> Confidence{Confidence acceptable?}
-    Confidence -->|No| Alternative[Show uncertain or alternate options]
-    Alternative --> Frames
-    Confidence -->|Yes| Extract[Extract structured symptoms]
-    Extract --> Missing{Required fields missing?}
-    Missing -->|Yes| Clarify[Ask visual clarification]
-    Clarify --> ConfirmField[Patient answers or corrects]
-    ConfirmField --> Extract
-    Missing -->|No| Confirm[Patient confirms clinical summary]
-    Confirm --> Confirmed{Confirmed?}
-    Confirmed -->|No| Corrections[Capture corrections]
-    Corrections --> Extract
-    Confirmed -->|Yes| Emergency{Clinician-approved warning?}
-    Emergency -->|Yes| Alert[Flag session and notify staff]
-    Emergency -->|No| Report[Generate proposed clinical report]
-    Alert --> Report
-    Report --> Review[Authorized doctor review]
-```
-
-### B. Doctor-to-Patient Flowchart
-
-```mermaid
-flowchart TD
-    Start[Doctor opens patient session] --> Speech[Capture approved doctor speech]
-    Speech --> Transcribe[Transcribe speech]
-    Transcribe --> Review[Doctor edits or confirms transcription]
-    Review --> Simplify[Simplify text with controlled vocabulary]
-    Simplify --> Visual[Map instruction to approved pictograms]
-    Visual --> ISL{Verified ISL video available?}
-    ISL -->|Yes| AddVideo[Attach verified ISL explanation]
-    ISL -->|No| Captions[Prepare captions and visual guidance]
-    AddVideo --> Deliver
-    Captions --> Deliver[Display patient-facing output]
-    Deliver --> Received{Patient acknowledges?}
-    Received -->|No| Repeat[Offer repeat or clarification]
-    Repeat --> Deliver
-    Received -->|Yes| Log[Record communication event]
-```
-
-### C. Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    participant Patient
-    participant PatientUI as Patient Frontend
-    participant API as Backend API
-    participant CV as Computer Vision Service
-    participant Model as ISL Recognition Model
-    participant AI as Symptom and Clarification AI
-    participant DB as Proposed Database
-    participant Doctor as Doctor Dashboard
-
-    Patient->>PatientUI: Grant consent and start session
-    PatientUI->>API: Create proposed session
-    API->>DB: Store consent and session state
-    Patient->>PatientUI: Perform sign
-    PatientUI->>CV: Send or stream approved frames
-    CV->>CV: Extract and normalize landmarks
-    CV->>Model: Send temporal landmark sequence
-    Model-->>CV: Candidate label and confidence
-    CV-->>API: Recognition result
-    API->>AI: Process recognized clinical terms
-    AI-->>API: Structured data and missing fields
-    API->>DB: Store structured session state
-    API-->>PatientUI: Recognition summary or clarification
-    PatientUI->>Patient: Display confidence and question
-    Patient->>PatientUI: Confirm or correct
-    PatientUI->>API: Submit patient confirmation
-    API->>DB: Store confirmed values
-    API->>AI: Generate proposed report
-    AI-->>API: Review-ready report
-    API->>DB: Persist report
-    API-->>Doctor: Deliver report and pending events
-    Doctor->>API: Review and respond
-```
-
-### D. Deployment Architecture
-
-```mermaid
-flowchart TB
-    Tablet[Tablet Browser]
-    Staff[Staff Browser]
-
-    subgraph Frontend["Frontend Hosting - Proposed"]
-        Web[React or Next.js Patient and Doctor UI]
-    end
-
-    subgraph Backend["Backend Hosting - Proposed"]
-        API[FastAPI API]
-        WS[WebSocket or Streaming Gateway]
-        AI[Recognition and AI Services]
-    end
-
-    subgraph Storage["Data Hosting - Proposed"]
-        Mongo[(MongoDB)]
-        Object[(Approved Media Storage)]
-    end
-
-    Tablet -->|HTTPS| Web
-    Staff -->|HTTPS| Web
-    Web -->|HTTPS REST| API
-    Web -->|Optional WebSocket| WS
-    API --> Mongo
-    API --> AI
-    AI --> Object
-```
-
-This deployment is planned only. No platform or infrastructure is currently configured.
-
-### E. AI Processing Pipeline
-
-```mermaid
-flowchart LR
-    Video[Tablet Video] --> Frames[Frame Capture]
-    Frames --> Quality[Quality Checks]
-    Quality --> Preprocess[Preprocessing]
-    Preprocess --> Landmarks[MediaPipe Hand Pose and Facial Landmarks]
-    Landmarks --> Normalize[Coordinate and Feature Normalization]
-    Normalize --> Temporal[Temporal Sequence]
-    Temporal --> Model[Isolated Sign Temporal Model]
-    Model --> Sign[Candidate Sign and Confidence]
-    Sign --> Mapping[Healthcare Vocabulary Mapping]
-    Mapping --> Symptoms[Structured Symptom Data]
-    Symptoms --> Clarify[Missing-Field Clarification]
-    Clarify --> Confirm[Patient Confirmation]
-    Confirm --> Report[Structured Clinical Output]
-```
-
-## Technology Stack
-
-| Layer | Proposed Technology | Purpose | Justification |
-|---|---|---|---|
-| Frontend | React or Next.js | Patient kiosk and dashboard | Reusable components and responsive browser interfaces |
-| Styling | Tailwind CSS | Consistent visual design | Rapid implementation of accessible layouts |
-| Computer vision | MediaPipe | Hand, pose, and facial landmarks | Cross-platform landmark extraction |
-| Frame processing | OpenCV | Preprocessing and quality checks | Established image and video utilities |
-| AI/ML | Python and PyTorch | Temporal sign recognition | Flexible model development and inference |
-| Recognition model | LSTM or TCN | Temporal sign classification | Suitable for sequence modelling; final choice requires validation |
-| Backend | FastAPI | REST APIs and business logic | Typed Python APIs and asynchronous support |
-| Database | MongoDB | Session and clinical document storage | Flexible proposed schema for evolving intake fields |
-| Speech recognition | Whisper or a suitable managed speech API | Doctor speech transcription | Candidate provider; provider selection is not decided |
-| Language processing | LLM with structured outputs | Symptom extraction and clarification | Candidate approach requiring constrained output and human review |
-| Real-time communication | REST and optional WebSocket | API and live session updates | REST for requests; WebSocket for optional live events |
-| Frontend hosting | Vercel or another suitable provider | Static or server-side frontend | No provider is currently selected |
-| Backend hosting | Render or another suitable provider | API and AI services | No provider is currently configured |
-| Media storage | Approved object storage | Restricted verified media | No storage provider or retention policy is implemented |
-
-The proposed stack is intentionally labelled and does not imply installed dependencies.
-
-## ISL Dataset and Model Strategy
-
-### Dataset Selection
-
-FDMSE-ISL is a candidate research dataset. Dataset licensing, access conditions, signer coverage, vocabulary, medical relevance, and usability must be verified with the dataset custodian before use. No access or current availability is assumed.
-
-The project should also evaluate other appropriately licensed Indian Sign Language datasets. Third-party recordings must not be incorporated until use and redistribution rights are confirmed.
-
-### Preprocessing
-
-1. Validate frame dimensions and frame rate.
-2. Reject frames with severe blur, occlusion, or poor lighting.
-3. Extract hand, pose, and selected facial landmarks.
-4. Normalize coordinates relative to the signer and view.
-5. Remove low-quality or incomplete sequences.
-6. Split data for signer-independent evaluation.
-7. Record data provenance, consent, and licensing metadata.
-
-### Recognition Model
-
-Isolated gesture recognition is the initial recommended scope. It recognizes one bounded sign or phrase rather than translating continuous natural sign language.
-
-- **LSTM:** Directly models ordered landmark sequences and is a reasonable baseline.
-- **TCN:** Uses dilated convolutions for temporal patterns and may offer better parallelism.
-- **Initial scope:** Approximately 20–30 healthcare signs, subject to validated and appropriately licensed data.
-- **Final selection:** Compare both approaches using held-out signer-independent splits.
-
-### Confidence and Evaluation
-
-Candidate thresholds must be selected from validation data and then tested under clinical-simulation conditions. They must not be invented or presented as accuracy guarantees.
-
-Recommended metrics:
-
-- signer-independent accuracy;
-- macro and weighted F1;
-- per-class recall;
-- confidence calibration;
-- false-positive rate;
-- false-negative rate;
-- minimum and median inference latency.
-
-The initial system should not present an unsupported sign as an accepted clinical fact.
-
-## Proposed Backend Architecture
-
-| Proposed Service | Responsibility |
-|---|---|
-| Authentication | Verify authorized users and session access |
-| Patient Session | Create and manage sessions, state, consent, and retention |
-| Video Processing | Receive frames, validate quality, and coordinate landmark extraction |
-| ISL Recognition | Run temporal sign inference and confidence checks |
-| Symptom Intelligence | Map recognized terms into constrained clinical fields |
-| Clarification | Detect missing fields and generate visual follow-up questions |
-| Speech Processing | Transcribe and prepare doctor speech for human review |
-| Clinical Report | Assemble patient-confirmed structured reports |
-| Emergency Escalation | Apply approved warning rules and notify staff |
-
-Services communicate through typed FastAPI handlers. Frame streaming may use WebSocket or a suitable streaming transport after performance and privacy review.
-
-## Proposed API Design
-
-> **All routes below are proposed. None is implemented in the empty repository.**
-
-### Authentication
-
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| POST | `/api/v1/auth/login` | Establish an authenticated staff session | No |
-| POST | `/api/v1/auth/logout` | End the staff session | Yes |
-
-Login payload and response schemas will be selected during implementation. Password handling and role design must follow the selected framework and security review.
-
-### Patient Sessions
-
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| POST | `/api/v1/sessions` | Create a patient communication session | Staff |
-| GET | `/api/v1/sessions/{session_id}` | Retrieve session state | Staff |
-| PATCH | `/api/v1/sessions/{session_id}/consent` | Record consent state | Staff or approved patient workflow |
-| DELETE | `/api/v1/sessions/{session_id}` | Start the approved deletion workflow | Staff |
-
-### ISL Recognition
-
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| POST | `/api/v1/recognition/infer` | Submit a frame sequence for recognition | Staff |
-| POST | `/api/v1/recognition/confirm` | Confirm or correct a recognized sign | Staff |
-
-Example proposed request:
+Example slot:
 
 ```json
 {
-  "session_id": "session-id",
-  "sequence_id": "sequence-id",
-  "landmarks": [],
-  "frame_metadata": {
-    "frame_count": 0,
-    "captured_at": "2026-12-12T20:42:29+05:30"
-  }
+  "name": "symptom",
+  "value": "abdominal pain",
+  "source": "sign",
+  "confidence": 0.92,
+  "confirmed": true,
+  "ts": "timestamp"
 }
 ```
 
-Example proposed response:
+This is a proposed data structure, not an existing API contract.
 
-```json
-{
-  "candidate_sign": "pain",
-  "confidence": null,
-  "status": "proposed-not-implemented",
-  "requires_confirmation": true
-}
-```
+### 2.5 Optional and Restricted Doctor-Facing LLM
 
-The `confidence` value and landmarks schema will be decided during model integration. Do not treat `null` or sample values as implementation behavior.
+FeatherlessAI may draft optional doctor instruction cards. It must:
 
-### Symptom and Clarification
+- run through the FastAPI backend;
+- use an OpenAI-compatible API;
+- use the same validator as rule-based cards;
+- validate numbers, drug names, dosage, timing and transcript consistency;
+- be reviewable and explicitly approved by a doctor;
+- never independently prescribe or make clinical decisions.
 
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| POST | `/api/v1/symptoms/extract` | Extract permitted structured fields | Staff |
-| GET | `/api/v1/sessions/{session_id}/clarifications` | Get pending questions | Staff |
-| POST | `/api/v1/sessions/{session_id}/clarifications/{question_id}/respond` | Submit a clarification response | Staff or approved patient workflow |
-| POST | `/api/v1/sessions/{session_id}/confirm` | Confirm structured data | Patient/Staff workflow |
+If the LLM is unavailable or rejected, rule-based cards or verbatim captions remain available.
 
-### Speech and Reports
+---
 
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| POST | `/api/v1/speech/transcribe` | Submit or stream approved audio for transcription | Staff |
-| POST | `/api/v1/sessions/{session_id}/reports` | Generate a review-ready report | Staff |
-| GET | `/api/v1/sessions/{session_id}/reports/latest` | Retrieve the latest report | Staff |
-| POST | `/api/v1/sessions/{session_id}/reports/{report_id}/review` | Record clinician review | Clinician |
+## 3. Final Technology Architecture
 
-### Doctor Dashboard and Emergency
-
-| Method | Proposed Route | Purpose | Auth |
-|---|---|---|---|
-| GET | `/api/v1/dashboard/sessions` | List authorized active sessions | Staff |
-| GET | `/api/v1/dashboard/sessions/{session_id}/summary` | Retrieve summary and pending items | Staff |
-| POST | `/api/v1/emergency-alerts` | Create an approved emergency alert | Staff |
-| GET | `/api/v1/emergency-alerts/{alert_id}` | Retrieve alert status | Staff |
-
-### Proposed Error Responses
-
-Implementation should use standard JSON error bodies and not expose model internals or patient data. A future contract may use:
-
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "The request contains invalid or missing fields.",
-    "request_id": "generated-request-id"
-  }
-}
-```
-
-Expected categories include `400`, `401`, `403`, `404`, `409`, `422`, `429`, and `5xx`, with each route defining its specific behavior.
-
-## Proposed Database Design
-
-The proposed primary database is MongoDB. No MongoDB database, collection, model, migration, or index currently exists.
-
-| Collection | Purpose | Important fields |
+| Layer | Proposed Technology | Responsibility |
 |---|---|---|
-| users | Staff identities and authorization metadata | `_id`, role, status, created_at |
-| patients | Minimum permitted patient profile | `_id`, identifier, consent_ref, created_at |
-| doctors | Clinician profile and assignment metadata | `_id`, user_id, specialty, status |
-| sessions | Communication session state | `_id`, patient_id, staff_ids, consent, status, retention |
-| recognized_signs | Candidate recognition events | `_id`, session_id, candidate_sign, confidence, confirmed, timestamps |
-| symptoms | Structured confirmed symptoms | `_id`, session_id, fields, source, confirmation_status |
-| clinical_reports | Review-ready reports | `_id`, session_id, report, review_status, clinician_id |
-| clarification_responses | Questions and patient answers | `_id`, session_id, question, response, corrected |
-| emergency_alerts | Clinician-approved warning events | `_id`, session_id, rule_id, status, notified_staff |
-| communication_logs | Auditable text and response events | `_id`, session_id, actor, event_type, timestamps |
+| Patient frontend | React / TypeScript | Accessible kiosk |
+| Doctor dashboard | React / TypeScript | Clinical dashboard |
+| PWA | Chrome Progressive Web App | Tablet deployment |
+| Computer vision | MediaPipe Hand Landmarker + Pose Landmarker | Browser landmark extraction |
+| ML runtime | ONNX Runtime Web | Browser-side sign inference |
+| Model training | Python / PyTorch | Offline sign classifier training |
+| Recognition model | 1D-TCN or 2-layer GRU | Temporal sign classification |
+| Backend | FastAPI | REST and WebSocket coordination |
+| Database | MongoDB Atlas | Session and clinical data |
+| Speech recognition | Gnani Vachana | Doctor speech-to-text |
+| Optional LLM | FeatherlessAI | Doctor instruction drafting |
+| Text preparation | Adaption AI | Phrase corpora and parser regression data |
+| Model optimization | Structured pruning + INT8 quantization | Browser model compression |
+| Offline storage | IndexedDB | Client-side event queue |
+| Deployment | Vercel + Render | Frontend and backend |
 
-### Proposed Relationships
+No version, configuration or installed dependency is assumed. Sponsor service availability and API terms are unverified until team accounts are confirmed.
 
-- One patient may have multiple sessions.
-- A doctor or other authorized staff member may be associated with sessions according to role and assignment.
-- One session has recognition events, clarification responses, symptoms, reports, alerts, and communication logs.
-- Reports and alerts reference the session and the authorized reviewing actor.
+---
 
-Raw video should not be stored in MongoDB. If approved for a defined purpose, restricted object storage should reference a session and deletion policy.
+## 4. Complete System Architecture
 
-### Proposed Logical ER Diagram
+### 4.1 Overall Proposed Architecture
+
+```mermaid
+flowchart LR
+    subgraph Patient["A. Patient Kiosk - Tablet/Chrome PWA"]
+        Consent[Consent Screen]
+        Camera[Camera Input]
+        Hands[MediaPipe Hand Landmarker]
+        Pose[MediaPipe Pose Landmarker]
+        Normalize[Feature Normalization]
+        Segment[Temporal Segmentation]
+        ONNX[ONNX Runtime Web]
+        Gate[Confidence Gate]
+        Confirm[Patient Confirmation]
+        Slots[Rule-Based Slot Engine]
+        LocalRules[Local Emergency and Intake Rules]
+        Queue[IndexedDB Offline Queue]
+        PatientUI[Captions, Cards and Verified ISL Clips]
+
+        Consent --> Camera
+        Camera --> Hands
+        Camera --> Pose
+        Hands --> Normalize
+        Pose --> Normalize
+        Normalize --> Segment
+        Segment --> ONNX
+        ONNX --> Gate
+        Gate --> Confirm
+        Confirm --> Slots
+        Slots --> LocalRules
+        LocalRules --> Queue
+        Queue --> PatientUI
+    end
+
+    subgraph Backend["B. Backend - FastAPI"]
+        REST[REST API]
+        WS[WebSocket Hub]
+        Rules[Rule Engine]
+        Report[Report Builder]
+        Instructions[Instruction Service]
+        Parser[Instruction Parser]
+        Validator[Shared Validator]
+        Approval[Doctor Approval Gate]
+        STT[Gnani STT Proxy]
+        LLM[Optional FeatherlessAI Proxy]
+        Mongo[(MongoDB Atlas)]
+
+        REST --> Rules
+        Rules --> Report
+        REST --> Instructions
+        Instructions --> Parser
+        Parser --> Validator
+        LLM --> Validator
+        Validator --> Approval
+        WS --> Mongo
+        Report --> Mongo
+        Approval --> WS
+        STT --> WS
+    end
+
+    subgraph Doctor["C. Doctor Dashboard - Laptop"]
+        Sessions[Live Session List]
+        Reports[Clinical Reports]
+        Confirmed[Confirmed Symptoms and Provenance]
+        Emergency[Emergency Alert Banner and Sound]
+        Mic[Microphone Panel]
+        Transcript[Live Transcript]
+        Preview[Instruction Card Preview]
+        Send[Send Button]
+        Notes[Doctor Notes]
+
+        Sessions --> Reports
+        Reports --> Confirmed
+        Confirmed --> Emergency
+        Mic --> Transcript
+        Transcript --> Preview
+        Notes --> Preview
+        Preview --> Send
+    end
+
+    Queue -->|Structured confirmed events only| REST
+    REST --> Sessions
+    WS -->|Live updates| Doctor
+    Doctor -->|Approved instruction| REST
+    REST -->|Verified cards and captions| PatientUI
+```
+
+### 4.2 Browser Recognition Boundary
+
+```mermaid
+flowchart LR
+    Frames[Live Camera Frames] --> MPHands[MediaPipe Hand Landmarker]
+    Frames --> MPPose[MediaPipe Pose Landmarker]
+    MPHands --> Features[Feature Normalization]
+    MPPose --> Features
+    Features --> Temporal[Temporal Segmentation]
+    Temporal --> ONNX[ONNX Runtime Web]
+    ONNX --> Top3[Top-Three Candidates]
+    Top3 --> Gate{Decision}
+    Gate -->|single| Confirm[Patient Confirmation]
+    Gate -->|top2| Choices[Show Candidate Choices]
+    Gate -->|retry| Repeat[Repeat or Manual Option]
+    Choices --> Confirm
+    Confirm --> Slot[Confirmed Clinical Slot]
+    Slot --> Queue[IndexedDB Queue]
+```
+
+No camera frame, raw video or landmark stream from this pipeline is sent to the backend in the proposed privacy architecture.
+
+### 4.3 Offline Model Development Pipeline
+
+```mermaid
+flowchart LR
+    Capture[Capture Tool] --> Collect[Landmark Collection]
+    Collect --> QA[Data QA]
+    QA --> Train[PyTorch Model Training]
+    Train --> Export[ONNX Export]
+    Export --> Prune[Structured Pruning]
+    Prune --> FineTune[Fine-Tuning]
+    FineTune --> Quantize[INT8 Quantization]
+    Quantize --> ONNX[Browser ONNX Asset]
+    ONNX --> Integrate[Browser Integration]
+```
+
+---
+
+## 5. Patient-to-Doctor Workflow
+
+```mermaid
+flowchart TD
+    Open[Patient opens kiosk] --> Consent{Consent provided?}
+    Consent -->|No| Decline[Alternative communication or exit]
+    Consent -->|Yes| Session[Start intake session]
+    Session --> Camera[Capture live camera frames]
+    Camera --> Quality[Quality hints]
+    Quality --> Landmarks[MediaPipe hand and pose landmarks]
+    Landmarks --> Normalize[Normalize features]
+    Normalize --> Segment[Temporal segmentation]
+    Segment --> Candidates[ONNX top-three candidates]
+    Candidates --> Gate{Confidence decision}
+    Gate -->|High confidence: single| Review[Show recognized sign]
+    Gate -->|Ambiguous: top2| Choices[Show candidate choices]
+    Gate -->|Low confidence or unknown| Repeat[Ask repeat or use manual options]
+    Repeat --> Camera
+    Choices --> PatientChoice[Patient selects or confirms]
+    Review --> Confirm{Patient confirms or corrects?}
+    PatientChoice --> Confirm
+    Confirm -->|Correct| Choices
+    Confirm -->|Confirm| Slot[Update confirmed slot]
+    Slot --> Rule[Local slot and next-question rules]
+    Rule --> Question{More required information?}
+    Question -->|Yes| Display[Display one visual question]
+    Display --> Camera
+    Question -->|No| Summary[Generate local summary]
+    Summary --> FinalConfirm{Patient final confirmation?}
+    FinalConfirm -->|No| Edit[Patient correction flow]
+    Edit --> Summary
+    FinalConfirm -->|Yes| Event[Send confirmed structured events]
+    Event --> Backend[FastAPI receives events]
+    Backend --> Report[Generate report from confirmed slots]
+    Report --> Emergency[Evaluate R1-R7 with human review]
+    Emergency --> Dashboard[Update doctor dashboard in real time]
+```
+
+### Required Behavior
+
+- no LLM;
+- no patient video upload;
+- no cloud inference;
+- no unconfirmed clinical data in the final report;
+- local rule evaluation when connectivity is unavailable;
+- one question per screen;
+- visual controls are valid alternatives to sign recognition;
+- final report generation requires explicit patient confirmation.
+
+The exact definitions of emergency rules R1-R7 were not included in the available README source and remain to be supplied by the clinician-reviewed PRD.
+
+---
+
+## 6. Doctor-to-Patient Workflow
+
+```mermaid
+flowchart TD
+    Open[Doctor opens patient session] --> Mic[Doctor activates microphone]
+    Mic --> Backend[Audio sent to FastAPI STT proxy]
+    Backend --> Gnani{Gnani Vachana available?}
+    Gnani -->|Yes| Stream[Streaming transcript]
+    Gnani -->|No| Fallback1[Browser Web Speech API]
+    Fallback1 -->|Unavailable| Typed[Typed text]
+    Typed -->|Unavailable| Quick[Bundled quick phrases]
+    Stream --> Dashboard[Live transcript in doctor dashboard]
+    Quick --> Dashboard
+    Dashboard --> Correct[Doctor reviews and corrects transcript]
+    Correct --> MakeCards[Doctor clicks Make Cards]
+    MakeCards --> Rules[Rule-based parser creates cards]
+    MakeCards --> LLM{Featherless provider selected?}
+    LLM -->|Yes| Draft[Optional alternative card drafting]
+    LLM -->|No| Validate
+    Rules --> Validate[Shared card validator]
+    Draft --> Validate
+    Validate --> Result{Numbers, medicines, dosage, timing and source valid?}
+    Result -->|No| Reject[Reject unsafe or unsupported information]
+    Reject --> FallbackCards[Use rule-based cards or verbatim transcript]
+    FallbackCards --> Preview
+    Result -->|Yes| Preview[Doctor previews cards]
+    Preview --> Approved{Doctor explicitly approves?}
+    Approved -->|No| Correct
+    Approved -->|Yes| Send[Send approved cards]
+    Send --> Kiosk[Kiosk displays captions and pictograms]
+    Kiosk --> Ack{Patient acknowledges?}
+    Ack -->|Understood| AckSent[Send acknowledgement]
+    Ack -->|Repeat| Repeat[Display again or offer repeat]
+    Repeat --> Kiosk
+    AckSent --> Dashboard2[Display acknowledgement on dashboard]
+```
+
+### STT Fallback Chain
+
+1. Gnani Vachana
+2. Browser Web Speech API
+3. Typed text
+4. Bundled quick phrases
+
+Gnani Vachana must not be a critical dependency.
+
+### Instruction Validation
+
+The rule-based and optional LLM outputs must pass the same backend validator. The validator checks:
+
+- numbers;
+- drug names;
+- dosage;
+- timing;
+- consistency with the source transcript.
+
+Only doctor-approved cards are sent to the patient kiosk.
+
+---
+
+## 7. Sponsor Track Integration
+
+### 7.1 Gnani Vachana
+
+**Role:** Primary streaming doctor speech-to-text.
+
+Planned capabilities:
+
+- English and Hindi;
+- Hindi-English code-switching where supported;
+- live captions;
+- optional companion speech mode;
+- optional patient report readout through Timbre TTS.
+
+API keys remain in the backend. The frontend does not receive provider credentials. Gnani is not on the patient recognition critical path.
+
+Fallback order is defined in [Doctor-to-Patient Workflow](#6-doctor-to-patient-workflow).
+
+### 7.2 FeatherlessAI
+
+**Role:** Optional LLM for doctor instruction card drafting and optional Hindi caption translation.
+
+Rules:
+
+- backend-only API access;
+- OpenAI-compatible provider interface;
+- `rules` or `llm` provider selection;
+- same validator for both providers;
+- mandatory doctor approval;
+- no patient sign or symptom interpretation;
+- no autonomous clinical decision or prescription.
+
+If provider access or JSON reliability is insufficient, rule-based drafting remains the default.
+
+### 7.3 Adaption AI
+
+**Role:** Adaptive text preparation.
+
+Planned usage:
+
+- English phrase corpus;
+- Hindi phrase corpus;
+- Hinglish phrase corpus;
+- instruction-parser regression data;
+- optional text-side intent classifier.
+
+Adaption AI does not process sign landmarks. Synthetic phrases must be labelled `synthetic`. Final parser evaluation must use a separately held-out human-written test set.
+
+### 7.4 Prune / Model Optimization
+
+The official sponsor track description is not confirmed. The README therefore treats the integration as model compression only.
+
+Planned workflow:
+
+1. establish a float32 baseline;
+2. record parameter count and file size;
+3. measure browser loading time;
+4. measure tablet inference latency;
+5. apply structured pruning;
+6. fine-tune the pruned model;
+7. apply INT8 quantization;
+8. export browser-compatible ONNX;
+9. compare against unseen signers.
+
+| Model | Parameters | File Size | Load Time | Inference Latency | Unseen-Signer Accuracy |
+|---|---|---|---|---|---|
+| Float32 | Measured | Measured | Measured | Measured | Measured |
+| Pruned | Measured | Measured | Measured | Measured | Measured |
+| INT8 | Measured | Measured | Measured | Measured | Measured |
+
+No performance numbers are claimed.
+
+### 7.5 ResumeFit
+
+No confirmed technical integration exists. It remains pending and must not receive unrelated project data or be forced into the architecture.
+
+---
+
+## 8. Team Structure
+
+The team consists of exactly four members.
+
+| Member | Role | Ownership |
+|---|---|---|
+| Raghavendra | Frontend Engineer | Patient kiosk, doctor dashboard, Chrome PWA, captions and visual card renderer |
+| Ashish Raj | Backend Engineer | FastAPI, REST, WebSocket, MongoDB, rule engine, report builder, instruction service, STT/LLM proxies and deployment |
+| Vardhan | Data Scientist | Data collection protocol, signer recruitment, dataset QA, text corpora and evaluation metrics |
+| Puneeth | ML Engineer | Capture tool, sign classifier, model training, ONNX export, pruning, quantization and browser recognition module |
+
+### Ownership Boundaries
+
+- Raghavendra consumes Puneeth's recognition module through the frozen [Recognition Interface](#recognition-interface).
+- Raghavendra does not modify landmark extraction or ONNX inference internals.
+- Puneeth owns capture, landmarks and recognition implementation.
+- Vardhan owns data quality and evaluation.
+- Ashish owns backend APIs, shared business rules and third-party proxies.
+- Interface changes require team review and contract updates before integration.
+
+---
+
+## 9. Interface Contracts
+
+The following interfaces are **proposed frozen contracts**. Field details must be validated against implementation before finalization.
+
+### Recognition Interface
+
+```typescript
+start(videoElement: HTMLVideoElement): void
+stop(): void
+
+onQuality(hint: "hands_out_of_frame" | "too_dark" | "ok"): void
+
+onCandidates(
+  top3: Candidate[],
+  decision: "single" | "top2" | "retry"
+): void
+
+manualStart(): void
+manualDone(): void
+```
+
+Recognition decisions:
+
+- `single`: candidate meets the configured confidence and margin gates;
+- `top2`: candidate choices are presented for patient selection;
+- `retry`: repeat or alternative input is required.
+
+### Slot Structure
+
+```json
+{
+  "name": "symptom",
+  "value": "abdominal pain",
+  "source": "sign",
+  "confidence": 0.92,
+  "confirmed": true,
+  "ts": "timestamp"
+}
+```
+
+### WebSocket Event
+
+```json
+{
+  "sessionId": "session-id",
+  "seq": 1,
+  "ts": "timestamp",
+  "type": "event-type",
+  "payload": {}
+}
+```
+
+The sequence number supports replay and out-of-order detection.
+
+### Instruction Card
+
+```json
+{
+  "type": "medication",
+  "params": {},
+  "sourceSpan": "source transcript",
+  "validated": true,
+  "doctorApproved": false
+}
+```
+
+### Ruleset
+
+```json
+{
+  "version": "1.0",
+  "clinicianReviewed": false,
+  "rules": [
+    {
+      "id": "R1",
+      "when": {},
+      "level": "high"
+    }
+  ]
+}
+```
+
+The exact R1-R7 definitions must come from a clinician-reviewed PRD or clinical rules-of-use document. They must not be invented.
+
+---
+
+## 10. Proposed API Design
+
+> **No backend API is implemented in the repository.** Routes and events below are proposed and require implementation confirmation.
+
+### 10.1 REST Endpoints from the Architecture
+
+| Method | Proposed Route | Purpose | Status |
+|---|---|---|---|
+| POST | `/sessions/{id}/instructions/draft` | Generate instruction cards using `rules` or optional `llm` | Proposed |
+| POST | `/sessions/{id}/report/readout` | Generate text for optional Gnani TTS report readout | Proposed, P1 |
+
+The instruction draft request should include:
+
+```json
+{
+  "provider": "rules",
+  "transcript": "source transcript",
+  "context": {}
+}
+```
+
+The allowed provider values are `rules` and `llm`.
+
+The response must expose at minimum:
+
+```json
+{
+  "cards": [],
+  "validated": true,
+  "verify_manually": true
+}
+```
+
+`verified_manually` must not be interpreted as clinical approval. The doctor must explicitly approve the cards before delivery.
+
+If the original PRD contains additional endpoints, they should be added here after the PRD is available. This README does not infer or fabricate endpoints that lack source evidence.
+
+### 10.2 WebSocket
+
+**Route:** `/ws/stt/{sessionId}`
+
+Purpose:
+
+- accept approved doctor audio chunks through the backend STT proxy;
+- stream Gnani Vachana transcript events;
+- return fallback and status events to the doctor dashboard and patient session;
+- never accept patient camera frames or raw patient video.
+
+Example event:
+
+```json
+{
+  "sessionId": "session-id",
+  "seq": 42,
+  "ts": "timestamp",
+  "type": "stt.partial",
+  "payload": {
+    "text": "Take",
+    "language": "en-IN",
+    "confidence": null
+  }
+}
+```
+
+Confidence values are not guaranteed until implementation and provider testing.
+
+---
+
+## 11. Proposed Database Architecture
+
+MongoDB Atlas is the proposed persistent database.
+
+### 11.1 Database Principles
+
+- FastAPI remains stateless.
+- Persistent session state, reports and events live in MongoDB.
+- A TTL index is proposed for 24-hour deletion.
+- Session state uses sequence numbers for replay.
+- Confirmed clinical slots are persisted.
+- Reports contain confirmed slots only.
+- Instruction cards and their approval state are persisted.
+- Communication events and emergency alerts are auditable.
+- Patient video is never stored or uploaded.
+
+The exact TTL implementation and retention exceptions require operational and legal review. The 24-hour retention policy is a proposed default, not current behavior.
+
+### 11.2 Logical Entities
+
+| Entity | Purpose |
+|---|---|
+| Session | Patient and staff session state |
+| PatientConsent | Explicit consent state and timestamp |
+| ClinicalSlot | Structured value, source, confidence and confirmation |
+| ClarificationResponse | Answer, correction and confirmation state |
+| ClinicalReport | Confirmed-slot report and review state |
+| InstructionCard | Draft, validation and doctor approval state |
+| CommunicationEvent | Sequenced transcript and acknowledgement events |
+| EmergencyAlert | Rule ID, status and staff notification state |
+
+### 11.3 Proposed ER Diagram
 
 ```mermaid
 erDiagram
-    USER ||--o{ SESSION : staff_assigned
-    PATIENT ||--o{ SESSION : participates
-    SESSION ||--o{ RECOGNIZED_SIGN : contains
-    SESSION ||--o{ SYMPTOM : captures
-    SESSION ||--o{ CLARIFICATION_RESPONSE : includes
+    SESSION ||--o| PATIENT_CONSENT : has
+    SESSION ||--o{ CLINICAL_SLOT : contains
+    SESSION ||--o{ CLARIFICATION_RESPONSE : receives
     SESSION ||--o{ CLINICAL_REPORT : produces
-    SESSION ||--o{ EMERGENCY_ALERT : may_raise
-    SESSION ||--o{ COMMUNICATION_LOG : records
-    CLINICAL_REPORT }o--|| USER : reviewed_by
+    SESSION ||--o{ INSTRUCTION_CARD : drafts
+    SESSION ||--o{ COMMUNICATION_EVENT : records
+    SESSION ||--o{ EMERGENCY_ALERT : may_create
+    USER ||--o{ SESSION : staffs
+    USER ||--o{ CLINICAL_REPORT : reviews
+    USER ||--o{ INSTRUCTION_CARD : approves
 
-    USER {
-        object_id _id
-        string role
-        string status
-    }
-    PATIENT {
-        object_id _id
-        string identifier
-        object_id consent_ref
-    }
     SESSION {
-        object_id _id
-        object_id patient_id
-        array staff_ids
+        string id
         string status
-        string retention_policy
+        datetime createdAt
+        datetime expiresAt
+        int lastSeq
     }
-    RECOGNIZED_SIGN {
-        object_id _id
-        object_id session_id
-        string candidate_sign
+    PATIENT_CONSENT {
+        string sessionId
+        boolean granted
+        datetime grantedAt
+        string scope
+    }
+    CLINICAL_SLOT {
+        string sessionId
+        string name
+        string value
+        string source
         float confidence
         boolean confirmed
-    }
-    SYMPTOM {
-        object_id _id
-        object_id session_id
-        object fields
-        string confirmation_status
+        datetime ts
     }
     CLARIFICATION_RESPONSE {
-        object_id _id
-        object_id session_id
-        string question
+        string sessionId
+        string questionId
         string response
         boolean corrected
     }
     CLINICAL_REPORT {
-        object_id _id
-        object_id session_id
-        object report
-        string review_status
+        string id
+        string sessionId
+        object confirmedSlots
+        string reviewStatus
+    }
+    INSTRUCTION_CARD {
+        string id
+        string sessionId
+        string provider
+        object params
+        boolean validated
+        boolean doctorApproved
+    }
+    COMMUNICATION_EVENT {
+        string sessionId
+        int seq
+        datetime ts
+        string type
+        object payload
     }
     EMERGENCY_ALERT {
-        object_id _id
-        object_id session_id
-        string rule_id
+        string id
+        string sessionId
+        string ruleId
+        string level
         string status
-    }
-    COMMUNICATION_LOG {
-        object_id _id
-        object_id session_id
-        string actor
-        string event_type
     }
 ```
 
-MongoDB schema validation, TTL or retention jobs, indexes, backups, encryption, and audit controls require implementation-specific design.
+Schema validation, indexes and TTL configuration must be implemented and verified after source code exists.
 
-## Frontend Design and User Experience
+---
 
-### Patient Kiosk
+## 12. Offline-First Design
 
-- large, high-contrast typography;
-- full-size camera preview;
-- frame and landmark tracking feedback;
-- clear recognition status;
-- visual clarification cards;
-- large yes/no and correction controls;
-- emergency help action;
-- patient-confirmed summary review;
-- captions and visual instructions;
-- visible loading, failure, and retry states.
+### Works Without Network Connectivity
 
-### Doctor Dashboard
+- camera capture;
+- MediaPipe Hand and Pose landmark extraction;
+- feature normalization;
+- temporal segmentation;
+- ONNX browser recognition;
+- top-three confidence gating;
+- patient confirmation;
+- local symptom slot engine;
+- local next-question rules;
+- local emergency rule evaluation;
+- bundled quick phrases;
+- IndexedDB offline event queue.
 
-- authorized patient session list;
-- structured symptom summary;
-- duration and severity;
-- associated symptoms and history;
-- pending clarification;
-- recognition confidence;
-- emergency flags;
-- report review and finalization;
-- communication event history.
+### Requires Connectivity
 
-### Navigation
+- synchronization with the backend;
+- doctor dashboard updates;
+- Gnani hosted STT;
+- optional FeatherlessAI drafting;
+- MongoDB persistence;
+- cross-device communication;
+- hosted report readout.
 
-A proposed patient flow may use `Start -> Consent -> Camera -> Recognition -> Clarification -> Confirmation -> Report`. A proposed staff flow may use `Login -> Dashboard -> Session -> Summary -> Review -> Communication`.
+### Event Replay
 
-The final interface must support keyboard navigation, visible focus, screen-reader labels, browser zoom, readable contrast, and reduced motion. Clinical usability tests should include deaf and hard-of-hearing participants through appropriate consent and compensation arrangements.
+The browser stores necessary structured events in IndexedDB with:
 
-## Medical Safety and Privacy
+- session ID;
+- sequence number;
+- timestamp;
+- event type;
+- payload.
 
-### Safety Principles
+When connectivity returns, events are replayed in sequence. The backend detects gaps or duplicate sequence numbers and rejects or reconciles events according to a finalized replay contract.
 
-- No autonomous diagnosis.
-- No emergency decision based only on recognition output.
-- Patient confirmation is required before accepted clinical data.
-- Low confidence requires human review or alternate input.
-- Emergency rules require clinician approval and local procedure alignment.
-- Qualified interpreters remain the appropriate option for complex or legally sensitive communication.
-- The system must clearly identify itself as assistive and state limitations.
+The entire application is not offline. It is offline-capable for patient intake and local recognition.
 
-### Privacy Principles
+---
 
-- Request explicit consent for camera, microphone, and patient-data use.
-- Minimize collected fields and avoid raw video unless a justified purpose is approved.
-- Encrypt data in transit and use appropriate encryption at rest.
-- Apply role-based access control and least privilege.
-- Log access and clinically relevant changes.
-- Define retention, deletion, backup, export, and incident procedures.
-- Validate all external input and file types.
-- Hide sensitive values in application logs and error responses.
-- Provide secure secret storage and key rotation.
+## 13. Privacy and Security
 
-No HIPAA, DPDP Act, or other legal or regulatory compliance is claimed until a qualified review establishes applicable requirements and implementation evidence.
+### Mandatory Principles
 
-## Development Roadmap
+- Patient video never leaves the tablet browser.
+- The backend receives only necessary structured events and confirmed information.
+- API keys remain on the backend.
+- No secret is placed in frontend bundles.
+- Patient consent is required.
+- Outgoing instructions require doctor approval.
+- Reports use confirmed clinical slots only.
+- A doctor makes the final clinical decision.
+- No autonomous diagnosis or prescription occurs.
+- Any demo audio sent to a hosted speech API is doctor voice only.
+- Demo data uses synthetic patients.
 
-| Phase | Work | Dependencies | Deliverables |
-|---|---|---|---|
-| 1. Foundation | Confirm scope, repository, frontend, backend, security and data model | Team decisions | Architecture, project setup, CI plan |
-| 2. Computer vision | Camera capture, MediaPipe, frame quality, landmark extraction | Frontend and backend APIs | Testable landmark pipeline |
-| 3. ISL recognition | Data licensing, preprocessing, sequence model, signer-independent evaluation | Valid dataset | Initial recognized sign set and evaluation report |
-| 4. Medical intelligence | Constrained symptom fields, clarification, confirmation | Recognition vocabulary and clinical review | Structured intake prototype |
-| 5. Communication | Speech transcription, simplification, visual output | Approved provider or model | Editable doctor-to-patient workflow |
-| 6. Integration | Dashboard, reports, consent, emergency alerts | Earlier phases | End-to-end pilot |
-| 7. Testing | Functional, model, security, accessibility and usability testing | Integrated application | Test evidence and risk register |
-| 8. Deployment | Environments, HTTPS, monitoring, retention and operations | Completed security review | Controlled production or demonstration deployment |
+### Proposed Controls
 
-## Team Responsibilities
+- role-based access;
+- least-privilege staff accounts;
+- authenticated REST and WebSocket sessions;
+- TLS for backend communication;
+- provider credential secret storage;
+- input validation and rate limiting;
+- no sensitive payloads in application logs;
+- MongoDB encryption and network restrictions;
+- retention and deletion policies;
+- access and correction audit trails.
 
-| Role | Responsibilities |
-|---|---|
-| AI/ML Engineer | Dataset strategy, temporal model, evaluation, symptom and clarification model constraints |
-| Computer Vision Engineer | MediaPipe integration, frame quality, normalization, landmark model integration |
-| Backend Engineer | FastAPI, authentication, APIs, MongoDB, consent, reports and alerts |
-| Frontend Engineer | Patient kiosk, accessible dashboard, speech and visual communication interfaces |
-| Integration and Testing Engineer | End-to-end workflows, test automation, security and usability validation |
+Before a real-patient pilot, applicable privacy requirements—including the DPDP Act 2023—must be evaluated by qualified reviewers. This README makes no claim of regulatory compliance.
 
-A 4–5 developer team can assign frontend and backend ownership first, while AI/ML and computer vision responsibilities may overlap until the team grows.
+---
 
-## Testing Strategy
+## 14. Data Collection and Model Evaluation
 
-No test suite or test command exists in the repository.
+### Proposed Vocabulary and Dataset
 
-### Proposed Test Levels
+The planning target is a limited 24-sign healthcare vocabulary, subject to validated ISL expert review and data availability. The original PRD v1.1 and exact sign list were not available in the repository materials, so no final 24-sign list is invented here.
 
-- **Unit:** landmark utilities, feature normalization, field extraction, validation, and emergency rules.
-- **API:** authentication, authorization, request validation, route behavior, and error responses.
-- **Frontend:** consent, camera states, recognition feedback, confirmation, and dashboard interactions.
-- **Computer vision:** lighting, blur, occlusion, camera position, frame quality, and landmark failures.
-- **ISL model:** signer-independent splits, per-sign recall, confidence calibration, and failure analysis.
-- **Security:** authorization, injection, abuse controls, secret handling, and audit logs.
-- **Accessibility:** keyboard use, screen readers, contrast, zoom, captions, and reduced motion.
-- **Integration:** patient-to-doctor and doctor-to-patient workflows.
-- **End-to-end:** controlled full-session simulations with clinical stakeholders.
+FDMSE-ISL is a candidate dataset mentioned in the reference material, but licensing, signer coverage, accessibility and medical relevance remain unverified. The team must confirm access and rights before use. Any other ISL dataset requires the same source provenance and license review.
 
-### Metrics
+### Proposed Collection
 
-Metrics must be recorded against actual test data. The README does not invent results or thresholds.
+- obtain explicit signer consent;
+- target at least five signers initially;
+- include at least one qualified ISL signer;
+- collect NO-SIGN samples;
+- collect UNKNOWN samples;
+- balance classes where technically feasible;
+- use signer-wise train/test splits;
+- perform landmark-only capture;
+- never store raw video for the proposed recognition pipeline;
+- use mirroring, speed, scale and noise augmentation where they preserve sign meaning.
 
-Useful model metrics include per-class precision and recall, macro F1, signer-independent accuracy, confidence calibration, and inference latency. Clinical usability metrics should be based on real task completion and qualitative participant feedback.
+### Evaluation
 
-## Deployment Strategy
+Measured values must be kept separate from targets.
 
-The following steps are planned and not currently executable:
+Recognition metrics:
 
-1. Separate development, test, and production environments.
-2. Configure HTTPS and appropriate CORS rules.
-3. Store secrets in a secret manager or deployment environment.
-4. Configure MongoDB authentication, encryption, backups, and network restrictions.
-5. Build and deploy the frontend and backend from version-controlled builds.
-6. Deploy approved recognition and AI services with bounded resources.
-7. Configure health checks and structured application logs.
-8. Configure monitoring and alerting without logging sensitive payloads.
-9. Define object-storage and data-retention policies.
-10. Run security, model, usability, and clinical-safety checks before controlled rollout.
+- per-class accuracy;
+- confusion matrix;
+- unseen-signer top-1 accuracy;
+- top-3 recognition;
+- patient correction rate;
+- model size;
+- browser model load time;
+- tablet inference latency.
 
-No Docker configuration, production health check, provider, or deployment command is currently available.
+Instruction metrics:
 
-## Known Challenges and Future Scope
+- parser accuracy on 30 human-written held-out phrases;
+- parser accuracy on labelled synthetic phrases;
+- source-transcript consistency;
+- validator rejection rate;
+- false acceptance of unsupported numbers or medicines.
 
-### Known Challenges
+Emergency testing:
 
-- signer and gesture variation;
-- dynamic and continuous sign grammar;
-- facial grammar and non-manual markers;
-- lighting and camera placement;
-- hand and face occlusion;
-- ambiguous signs and confidence calibration;
-- limited healthcare vocabulary;
-- inference latency;
-- medical safety and liability;
-- consent and patient privacy;
-- offline operation and network interruption.
+- separate R1-R7 test scenarios;
+- clinician review before final rule activation;
+- test confirmation and missed-confirmation behavior.
 
-### Future Scope
+Synthetic and human-written datasets must be clearly labelled and evaluated separately.
 
-- broader licensed ISL vocabulary;
-- additional Indian languages;
-- improved signer-independent recognition;
-- on-device recognition;
-- qualified-interpreter connectivity;
-- hospital or EHR integration after security and clinical approval;
-- more detailed visual medical explanations;
-- robust offline fallback;
-- multilingual staff interfaces.
+---
 
-## References and Acknowledgements
+## 15. Development Roadmap
 
-### Official Technology References
+### Phase 1: Spikes and Foundation
 
-- [Google MediaPipe Solutions](https://ai.google.dev/edge/mediapipe/solutions/guide)
-- [OpenCV](https://opencv.org/)
-- [PyTorch](https://pytorch.org/docs/stable/index.html)
-- [FastAPI](https://fastapi.tiangolo.com/)
-- [MongoDB Documentation](https://www.mongodb.com/docs/)
-- [OpenAI Whisper](https://github.com/openai/whisper)
-- [React](https://react.dev/learn)
-- [Next.js](https://nextjs.org/docs)
-- [Tailwind CSS](https://tailwindcss.com/docs)
+All four members:
 
-### Research and Dataset References
+- repository setup;
+- API contract freeze;
+- deployment setup;
+- sponsor accounts and keys;
+- ISL expert outreach;
+- five technical spike tests from PRD 13.4.
 
-- FDMSE-ISL: licensing, access, and publications must be verified before this project uses the dataset. Candidate literature can be identified through a [research search for FDMSE-ISL](https://arxiv.org/search/?query=FDMSE-ISL&searchtype=all).
-- Indian Sign Language datasets and published ISL recognition research must be reviewed for licensing, provenance, signer diversity, vocabulary coverage, and medical relevance before use.
+The five spikes, hardware targets and acceptance criteria are not reproduced here unless the authoritative PRD is available. No spike results are claimed.
 
-No dataset or research source is claimed to have been licensed or downloaded. Any future acknowledgements should include exact dataset names, versions, authors, licenses, and access dates.
+### Phase 2: Tap-First Working Loop
+
+Raghavendra and Ashish:
+
+- consent;
+- patient intake using visual controls;
+- clinical report;
+- doctor dashboard;
+- emergency alerts;
+- WebSocket synchronization.
+
+Puneeth develops capture and recognition.
+Vardhan starts data collection.
+
+The complete basic demo must work without sign recognition.
+
+### Phase 3: Recognition and Speech
+
+- train the sign model;
+- export ONNX;
+- prune and quantize;
+- integrate browser recognition;
+- implement Gnani STT proxy;
+- implement the instruction parser;
+- implement the shared validator;
+- implement visual cards.
+
+Featherless drafting and Hindi support must integrate before parser/validator work is finalized so all outputs use the same validation pipeline.
+
+### Phase 4: Integration and Emergency Rules
+
+- complete end-to-end integration;
+- test R1-R7;
+- implement the IndexedDB offline event queue;
+- verify dashboard synchronization.
+
+### Phase 5: Testing and Demonstration
+
+- low-light testing;
+- unseen-signer testing;
+- recognition performance testing;
+- parser validation;
+- emergency test set;
+- demo recording;
+- backup video;
+- final rehearsal.
+
+No hackathon duration is invented.
+
+---
+
+## 16. Sponsor Judge Demonstration
+
+### Gnani Demonstration
+
+The doctor speaks in a Hindi-English mix:
+
+- live captions appear on the patient kiosk;
+- instruction cards are generated;
+- numbers and source consistency are validated;
+- the approved text is displayed.
+
+### FeatherlessAI Demonstration
+
+Using the same doctor transcript:
+
+1. show optional LLM card drafting;
+2. introduce an incorrect dosage in a test case;
+3. show the shared validator reject it;
+4. show fallback to rule-based cards or verbatim captions.
+
+### Adaption AI Demonstration
+
+Show the phrase corpus before and after Adaption-based preparation:
+
+- compare held-out human-written phrases;
+- compare synthetic phrases;
+- label synthetic data clearly;
+- report separate accuracy values.
+
+### Prune Demonstration
+
+Show measured float32, pruned and INT8 browser models. Keep baseline, target and achieved values clearly separated.
+
+---
+
+## 17. Risks and Open Questions
+
+- No confirmed ISL expert or signer access yet.
+- Prune's official track description is pending verification.
+- ResumeFit has no confirmed technical integration.
+- Gnani, FeatherlessAI and Adaption AI free credits and limits are unverified.
+- Featherless model selection is pending JSON-schema reliability tests.
+- Hardware spike tests are not yet completed.
+- Recognition performance values are targets, not measured results.
+- Emergency rules R1-R7 require clinician review.
+- Real-patient pilot requires privacy and legal review.
+- FDMSE-ISL or the exact 24-sign vocabulary has not been included as verified data access or a final sign list.
+- Original PRD v1.1 route and schema details not available in the team architecture source remain pending.
+
+---
+
+## 18. Required Mermaid Diagrams
+
+This README includes diagrams for:
+
+1. overall system architecture;
+2. patient-to-doctor workflow;
+3. doctor-to-patient workflow;
+4. browser-side AI recognition pipeline;
+5. backend service interactions;
+6. database ER model;
+7. offline versus online capabilities;
+8. model training and optimization pipeline;
+9. deployment architecture.
+
+### 18.1 Backend Service Interaction Sequence
+
+```mermaid
+sequenceDiagram
+    participant Doctor
+    participant Dashboard as Doctor Dashboard
+    participant API as FastAPI
+    participant STT as Gnani STT Proxy
+    participant Validator as Card Validator
+    participant LLM as Optional FeatherlessAI
+    participant DB as MongoDB Atlas
+    participant Kiosk as Patient Kiosk
+
+    Doctor->>Dashboard: Open session and speak
+    Dashboard->>API: POST or WebSocket audio chunks
+    API->>STT: Proxy approved audio
+    STT-->>API: Partial and final transcript
+    API-->>Dashboard: Stream transcript events
+    Dashboard->>API: Make Cards request
+    API->>Validator: Parse rule-based cards
+    opt Optional Featherless drafting
+        API->>LLM: Draft alternative cards
+        LLM-->>API: Proposed cards
+        API->>Validator: Validate proposed cards
+    end
+    Validator-->>API: Validated cards
+    API-->>Dashboard: Cards awaiting doctor approval
+    Dashboard->>API: Doctor approves cards
+    API->>DB: Store approved cards and event
+    API-->>Kiosk: Send approved cards and captions
+    Kiosk-->>API: Understood or Repeat acknowledgement
+    API->>DB: Store acknowledgement
+    API-->>Dashboard: Update acknowledgement
+```
+
+### 18.2 Offline versus Online Architecture
+
+```mermaid
+flowchart LR
+    subgraph Offline["Offline-Capable on Tablet"]
+        Camera[Camera]
+        MP[MediaPipe]
+        ONNX[ONNX Runtime]
+        Gate[Confidence Gate]
+        Confirm[Patient Confirmation]
+        Slot[Slot Engine]
+        Rules[Local Rules]
+        IDB[IndexedDB Queue]
+        Phrases[Bundled Quick Phrases]
+
+        Camera --> MP
+        MP --> ONNX
+        ONNX --> Gate
+        Gate --> Confirm
+        Confirm --> Slot
+        Slot --> Rules
+        Rules --> IDB
+    end
+
+    subgraph Online["Connectivity Required"]
+        Sync[Backend Synchronization]
+        Dashboard[Doctor Dashboard]
+        STT[Gnani STT]
+        LLM[FeatherlessAI]
+        Mongo[(MongoDB Atlas)]
+
+        Sync --> Dashboard
+        Sync --> Mongo
+        Dashboard --> STT
+        STT --> Dashboard
+        Dashboard --> LLM
+    end
+
+    IDB -->|Structured event replay| Sync
+    Rules --> Phrases
+```
+
+### 18.3 Deployment Architecture
+
+```mermaid
+flowchart TB
+    Tablet[Tablet Chrome PWA]
+    Laptop[Doctor Laptop Dashboard]
+
+    subgraph Vercel["Vercel - Proposed"]
+        UI[React and TypeScript Frontend]
+    end
+
+    subgraph Render["Render - Proposed"]
+        API[FastAPI REST API]
+        WS[WebSocket Hub]
+        STT[Gnani STT Proxy]
+        LLM[FeatherlessAI Proxy]
+        Validator[Parser and Shared Validator]
+    end
+
+    subgraph Cloud["Cloud Services - Proposed"]
+        Mongo[(MongoDB Atlas)]
+    end
+
+    Tablet -->|HTTPS UI assets| UI
+    Laptop -->|HTTPS UI assets| UI
+    UI -->|HTTPS REST| API
+    UI <-->|WSS| WS
+    API --> Validator
+    API --> STT
+    API --> LLM
+    API --> Mongo
+    WS --> Mongo
+```
+
+Patient camera frames remain inside the tablet PWA and are not part of the Vercel or Render traffic.
+
+---
+
+## Final Development Rule
+
+Before implementation, teams must freeze the recognition interface, slot structure, WebSocket event format, instruction card schema and ruleset. All changes must preserve:
+
+- browser-side patient recognition;
+- no LLM in patient-to-doctor processing;
+- mandatory patient confirmation;
+- confirmed-slot-only reports;
+- mandatory doctor approval;
+- backend-only secrets;
+- no patient video upload.
