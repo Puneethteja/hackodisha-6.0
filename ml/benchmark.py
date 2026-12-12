@@ -163,6 +163,10 @@ def run_benchmark(
     with manifest_path.open("r", encoding="utf-8") as f:
         manifest = json.load(f)
 
+    if not test_samples:
+        raise ValueError(
+            "No unseen-signer test samples available. Ensure at least 3 distinct accepted signers exist (e.g. S05/S06 in data/signers.csv)."
+        )
     x_list = [
         static_to_position_velocity(resample_static_sequence(s.static_seq, SEQUENCE_LENGTH))
         for s in test_samples

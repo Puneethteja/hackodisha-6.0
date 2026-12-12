@@ -203,15 +203,21 @@ def signer_wise_split(
     human_samples = [s for s in samples if s.source != "dataset signer"]
 
     signer_map = load_signer_splits_csv(signers_csv) if signers_csv and signers_csv.exists() else {}
+    use_csv_map = False
     if signer_map and all(s.signer_id in signer_map for s in human_samples) and human_samples:
-        train = dataset_train + [s for s in human_samples if signer_map[s.signer_id] == "train"]
-        val = [s for s in human_samples if signer_map[s.signer_id] == "val"]
-        test = [s for s in human_samples if signer_map[s.signer_id] == "test"]
-    else:
+        csv_train = dataset_train + [s for s in human_samples if signer_map[s.signer_id] == "train"]
+        csv_val = [s for s in human_samples if signer_map[s.signer_id] == "val"]
+        csv_test = [s for s in human_samples if signer_map[s.signer_id] == "test"]
+        if csv_train and csv_val:
+            train, val, test = csv_train, csv_val, csv_test
+            use_csv_map = True
+
+    if not use_csv_map:
         signers = sorted({s.signer_id for s in human_samples})
         if len(signers) < 2:
             raise ValueError(
-                f"Signer-wise split requires at least 2 distinct signers, found {len(signers)}: {signers}"
+                f"Signer-wise split requires at least 2 distinct accepted signers, found {len(signers)}: {signers}. "
+                "Check data/collection_log.csv for QA-rejected takes and re-record with hands visible in frame."
             )
 
         rng = np.random.default_rng(seed)
