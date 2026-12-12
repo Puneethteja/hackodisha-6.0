@@ -428,7 +428,7 @@ h1, h2, h3 { font-family: "Aptos Display", "Segoe UI", sans-serif; letter-spacin
 .section-title-row h2 { margin: 5px 0 0; font-size: 1.12rem; }
 .section-title-row--compact { margin: 24px 0 10px; }
 .section-title-row--compact h3 { margin: 4px 0 0; font-size: 1rem; }
-.session-table-wrap { overflow-x: auto; }
+.session-table-wrap { position: relative; overflow-x: auto; }
 .session-table { width: 100%; border-collapse: collapse; text-align: left; }
 .session-table th { padding: 11px 14px; color: #94a3b8; background: #fbfcfe; border-top: 1px solid #edf1f6; border-bottom: 1px solid #edf1f6; font-size: .65rem; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .session-table td { min-height: 59px; padding: 11px 14px; border-bottom: 1px solid #edf1f6; color: #334155; font-size: .77rem; white-space: nowrap; }
