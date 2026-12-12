@@ -200,3 +200,9 @@ def test_vardhan_format_and_signers_csv_h4_enforcement(tmp_path: Path):
     assert all(s.source != "dataset signer" for s in val + test)
     assert [s.signer_id for s in val] == ["S04"]
     assert [s.signer_id for s in test] == ["S05"]
+
+    # Verify the same take schema passes Vardhan's scripts/qa_takes.py inspect_take
+    from scripts.qa_takes import inspect_take
+
+    qa_row = inspect_take(p1)
+    assert qa_row["accepted"] == "true", f"qa_takes rejected take: {qa_row}"
