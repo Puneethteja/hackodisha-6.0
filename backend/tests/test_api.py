@@ -143,8 +143,74 @@ def test_duplicate_event_sequence_is_rejected():
     reset_store()
     with TestClient(app) as client:
         session_id = client.post("/sessions", json={"synthetic": True}).json()["id"]
-        event = {"sessionId": session_id, "seq": 1, "ts": "2026-12-12T00:00:00Z", "type": "slot.confirmed", "payload": {}}
+        event = {"sessionId": session_id, "seq": 1, "ts": "2026-12-12T00:00:00Z", "type": "session.sync", "payload": {}}
         first = client.post(f"/sessions/{session_id}/events", json=event, headers={"X-Role": "patient"})
         assert first.status_code == 201
         second = client.post(f"/sessions/{session_id}/events", json=event, headers={"X-Role": "patient"})
         assert second.status_code == 409
+
+
+def test_session_and_instruction_list_endpoints():
+    reset_store()
+    with TestClient(app) as client:
+        session_id = client.post("/sessions", json={"synthetic": True}).json()["id"]
+        session_list = client.get("/sessions", headers={"X-Role": "doctor"})
+        assert session_list.status_code == 200
+        assert any(row["id"] == session_id for row in session_list.json()["sessions"])
+
+        draft = client.post(
+            f"/sessions/{session_id}/instructions/draft",
+            json={"provider": "rules", "transcript": "Take paracetamol 500 mg twice daily after food for three days."},
+            headers={"X-Role": "doctor"},
+        ).json()
+        card = next(row for row in draft["cards"] if row["type"] == "MEDICATION")
+        patient_cards = client.get(f"/sessions/{session_id}/instructions", headers={"X-Role": "patient"})
+        assert patient_cards.status_code == 200
+        assert patient_cards.json()["cards"] == []
+
+        client.post(
+            f"/sessions/{session_id}/instructions/approve",
+            json={"cardId": card["id"]},
+            headers={"X-Role": "doctor"},
+        )
+        patient_cards = client.get(f"/sessions/{session_id}/instructions", headers={"X-Role": "patient"})
+        assert [row["id"] for row in patient_cards.json()["cards"]] == [card["id"]]
+
+
+def test_replayed_slot_events_apply_once_and_tap_symptoms_trigger_rules():
+    reset_store()
+    with TestClient(app) as client:
+        session_id = client.post("/sessions", json={"synthetic": True}).json()["id"]
+        slot = {
+            "id": "local-slot-1",
+            "name": "symptom",
+            "value": "HELP",
+            "source": "tap",
+            "confidence": 1.0,
+            "confirmed": False,
+            "ts": "2026-12-12T00:00:00Z",
+        }
+        proposed = {
+            "sessionId": session_id,
+            "seq": 1,
+            "ts": "2026-12-12T00:00:00Z",
+            "type": "slot.proposed",
+            "payload": {"clientEventId": "local-event-1", "slot": slot},
+        }
+        assert client.post(f"/sessions/{session_id}/events", json=proposed, headers={"X-Role": "patient"}).status_code == 201
+        assert client.post(f"/sessions/{session_id}/events", json=proposed, headers={"X-Role": "patient"}).json()["duplicate"] is True
+
+        slot["confirmed"] = True
+        confirmed = {
+            **proposed,
+            "seq": 2,
+            "type": "slot.confirmed",
+            "payload": {"clientEventId": "local-event-2", "slot": slot},
+        }
+        assert client.post(f"/sessions/{session_id}/events", json=confirmed, headers={"X-Role": "patient"}).status_code == 201
+
+        evaluated = client.post(f"/sessions/{session_id}/rules/evaluate", headers={"X-Role": "patient"})
+        assert evaluated.json()["matched"]["fired"] == ["R1"]
+        slots = client.get(f"/sessions/{session_id}/slots", headers={"X-Role": "patient"}).json()["slots"]
+        assert len(slots) == 1
+        assert slots[0]["confirmed"] is True

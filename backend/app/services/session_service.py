@@ -36,6 +36,15 @@ class SessionService:
             return None
         return session
 
+    async def list(self, limit: int = 100) -> list[dict[str, Any]]:
+        return await (
+            self.store.collection("sessions")
+            .find({})
+            .sort("createdAt", -1)
+            .limit(limit)
+            .to_list(limit)
+        )
+
     async def update(self, session_id: str, update: dict[str, Any]) -> dict[str, Any] | None:
         update["updatedAt"] = self.now()
         await self.store.collection("sessions").update_one({"id": session_id}, {"$set": update})

@@ -67,3 +67,20 @@ class RuleEngine:
             "version": self.ruleset.get("version", "unknown"),
             "clinicianReviewed": bool(self.ruleset.get("clinicianReviewed", False)),
         }
+
+
+def build_session_state(session: dict[str, Any], slots: list[dict[str, Any]]) -> dict[str, Any]:
+    confirmed = [slot for slot in slots if slot.get("confirmed") is True]
+    signs = [
+        str(slot["value"]).upper()
+        for slot in confirmed
+        if slot.get("name") in {"symptom", "sign"} and isinstance(slot.get("value"), str)
+    ]
+    state: dict[str, Any] = {
+        "signs": signs,
+        "failed_attempts": session.get("failedAttempts", 0),
+        "interpreter_button": session.get("interpreterButton", False),
+    }
+    for slot in confirmed:
+        state[slot["name"]] = slot["value"]
+    return state

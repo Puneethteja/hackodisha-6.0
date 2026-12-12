@@ -10,6 +10,17 @@ router = APIRouter(prefix="/sessions", tags=["instructions"])
 service = InstructionService(store)
 
 
+@router.get("/{session_id}/instructions")
+async def list_instructions(session_id: str, claims=Depends(require_role("patient", "doctor", "staff", "admin"))):
+    session = await store.collection("sessions").find_one({"id": session_id})
+    if not session:
+        raise SignalCareError(404, "SESSION_NOT_FOUND", "Session not found")
+    cards = await store.collection("instruction_cards").find({"sessionId": session_id}).to_list(500)
+    if claims.get("role") == "patient":
+        cards = [card for card in cards if card.get("doctorApproved") is True]
+    return {"sessionId": session_id, "cards": cards}
+
+
 @router.post("/{session_id}/instructions/draft")
 async def draft_instructions(session_id: str, payload: InstructionDraftRequest, claims=Depends(require_role("doctor", "staff", "admin"))):
     session = await store.collection("sessions").find_one({"id": session_id})

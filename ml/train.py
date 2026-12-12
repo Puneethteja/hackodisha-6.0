@@ -52,7 +52,17 @@ def evaluate_model(
             all_preds.append(int(preds[i].item()))
             all_top3_hits.append(1 if target in top3[i].tolist() else 0)
 
-    n = max(len(all_targets), 1)
+    n = len(all_targets)
+    if n == 0:
+        return {
+            "samples": 0,
+            "top1_accuracy": 0.0,
+            "top3_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "per_class_accuracy": {c: 0.0 for c in CLASSES},
+            "confusion_matrix": [],
+        }
+
     top1 = sum(int(p == t) for p, t in zip(all_preds, all_targets)) / n
     top3_acc = sum(all_top3_hits) / n
     macro_f1 = float(
