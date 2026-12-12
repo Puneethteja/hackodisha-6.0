@@ -106,8 +106,8 @@ document.getElementById('btnExport')!.addEventListener('click', () => {
   downloadJson(`signalcare-landmarks-${Date.now()}.json`, tool.exportJSON(true));
 });
 
-document.getElementById('btnExportVardhan')!.addEventListener('click', () => {
-  for (const item of tool.exportVardhanTakes()) {
+document.getElementById('btnExportPerTakeQA')!.addEventListener('click', () => {
+  for (const item of tool.exportPerTakeQA()) {
     downloadJson(item.filename, JSON.stringify(item.payload));
   }
 });

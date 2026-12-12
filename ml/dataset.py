@@ -40,8 +40,8 @@ def _list_to_points(arr: Sequence[Sequence[float]] | None) -> list[dict[str, flo
     return [{"x": float(p[0]), "y": float(p[1]), "z": float(p[2])} for p in arr]
 
 
-def _vardhan_frame_to_canonical(fr: dict[str, Any]) -> dict[str, Any]:
-    """Converts Vardhan extract_landmarks.py frame schema to canonical LandmarkFrame dict."""
+def _per_take_frame_to_canonical(fr: dict[str, Any]) -> dict[str, Any]:
+    """Converts per-take extract_landmarks.py frame schema to canonical LandmarkFrame dict."""
     raw_pose = fr.get("pose")
     pose: list[dict[str, float] | None] = []
     if raw_pose and len(raw_pose) >= max(POSE_LANDMARK_INDICES) + 1:
@@ -94,7 +94,7 @@ def load_capture_files(
     """
     Loads both:
     - Browser CaptureTool JSON exports ({ schemaVersion, takes: [...] })
-    - Vardhan per-take JSON files ({ meta: {...}, frames: [...] })
+    - Per-take QA JSON files ({ meta: {...}, frames: [...] })
     Filters out takes marked rejected in collection_log.csv (if provided).
     """
     rejected_files = _load_rejected_files(collection_log)
@@ -106,7 +106,7 @@ def load_capture_files(
         with p.open("r", encoding="utf-8") as f:
             payload = json.load(f)
 
-        # Format A: Vardhan per-take JSON ({ "meta": ..., "frames": ... })
+        # Format A: Per-take QA JSON ({ "meta": ..., "frames": ... })
         if isinstance(payload, dict) and "meta" in payload and "frames" in payload:
             meta = payload["meta"]
             signer_id = str(meta.get("signer_code", "")).strip()
@@ -118,7 +118,7 @@ def load_capture_files(
             frames = payload.get("frames", [])
             if not frames:
                 continue
-            canon_frames = [_vardhan_frame_to_canonical(fr) for fr in frames]
+            canon_frames = [_per_take_frame_to_canonical(fr) for fr in frames]
             static_seq = np.stack([normalize_frame(fr) for fr in canon_frames], axis=0).astype(
                 np.float32
             )

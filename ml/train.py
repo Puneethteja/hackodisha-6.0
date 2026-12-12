@@ -191,7 +191,7 @@ def train_pipeline(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train SignalCare sign classifier (Puneeth)")
+    parser = argparse.ArgumentParser(description="Train SignalCare sign classifier")
     parser.add_argument("--data", nargs="*", default=[], help="Capture JSON files or directories")
     parser.add_argument("--collection-log", type=Path, default=None, help="Optional collection_log.csv to skip rejected takes")
     parser.add_argument("--signers-csv", type=Path, default=Path("data/signers.csv"), help="Optional signers.csv split mapping")
