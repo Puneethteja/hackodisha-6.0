@@ -34,3 +34,4 @@ htmlcov/
 *.mp4
 *.mov
 *.avi
+data/include_raw/
