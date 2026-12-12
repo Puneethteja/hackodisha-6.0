@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 
@@ -9,11 +10,11 @@ import pytest
 import torch
 
 from ml.augment import apply_training_augmentations, augment_mirror
-from ml.dataset import generate_synthetic_dataset, load_capture_files, signer_wise_split
+from ml.dataset import TakeSample, generate_synthetic_dataset, load_capture_files, signer_wise_split
 from ml.export_prune_quantize import export_onnx, quantize_onnx_int8, structured_prune_tcn
 from ml.features import build_feature_tensor, normalize_frame
 from ml.models import MAX_PARAM_BUDGET, SignGRU, SignTCN, count_parameters
-from ml.vocab import CLASSES, FEATURE_DIM, NUM_CLASSES, SEQUENCE_LENGTH, STATIC_DIM
+from ml.vocab import CLASSES, FEATURE_DIM, NUM_CLASSES, SEQUENCE_LENGTH, SIGNS, STATIC_DIM
 
 
 def test_vocabulary_counts():
@@ -21,6 +22,12 @@ def test_vocabulary_counts():
     assert "NO-SIGN" in CLASSES
     assert "UNKNOWN" in CLASSES
     assert NUM_CLASSES == 26
+
+    audit_path = Path("data/sign_audit_sheet.csv")
+    if audit_path.exists():
+        with audit_path.open("r", encoding="utf-8", newline="") as f:
+            audit_signs = [row["sign"] for row in csv.DictReader(f)]
+        assert list(SIGNS) == audit_signs
 
 
 def test_models_under_1m_parameters():
@@ -144,3 +151,52 @@ def test_capture_export_loader_compatibility(tmp_path: Path):
     assert loaded[0].label_name == "PAIN"
     tensor = build_feature_tensor(export_payload["takes"][0]["frames"])
     assert tensor.shape == (SEQUENCE_LENGTH, FEATURE_DIM)
+
+
+def test_vardhan_format_and_signers_csv_h4_enforcement(tmp_path: Path):
+    # Vardhan per-take JSON format (33 pose pts with visibility + list hands)
+    pose33 = [[0.5, 0.5, 0.0, 0.99] for _ in range(33)]
+    hand21 = [[0.4, 0.5, 0.0] for _ in range(21)]
+    vardhan_take = {
+        "meta": {
+            "signer_code": "S01",
+            "sign": "WEAKNESS",
+            "take": 1,
+            "source": "team imitation",
+            "handedness": "right",
+            "fluency": "none",
+            "device_lighting": "normal",
+        },
+        "frames": [{"pose": pose33, "left_hand": None, "right_hand": hand21}] * 12,
+    }
+    include_take = {
+        "meta": {
+            "signer_code": "INC_99",
+            "sign": "TODAY",
+            "take": 1,
+            "source": "dataset signer",
+            "handedness": "right",
+            "fluency": "fluent",
+            "device_lighting": "normal",
+        },
+        "frames": [{"pose": pose33, "left_hand": None, "right_hand": hand21}] * 12,
+    }
+    p1 = tmp_path / "S01_WEAKNESS_01.json"
+    p2 = tmp_path / "INC_99_TODAY_01.json"
+    p1.write_text(json.dumps(vardhan_take), encoding="utf-8")
+    p2.write_text(json.dumps(include_take), encoding="utf-8")
+
+    loaded = load_capture_files([tmp_path])
+    assert len(loaded) == 2
+
+    # Add synthetic val/test signers matching data/signers.csv (S04=val, S05=test)
+    s04 = TakeSample("t_s04", "S04", 0, "PAIN", loaded[0].static_seq, "team imitation")
+    s05 = TakeSample("t_s05", "S05", 0, "PAIN", loaded[0].static_seq, "team imitation")
+    train, val, test = signer_wise_split(
+        loaded + [s04, s05],
+        signers_csv=Path("data/signers.csv"),
+    )
+    assert any(s.source == "dataset signer" for s in train)
+    assert all(s.source != "dataset signer" for s in val + test)
+    assert [s.signer_id for s in val] == ["S04"]
+    assert [s.signer_id for s in test] == ["S05"]

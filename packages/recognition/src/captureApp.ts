@@ -1,5 +1,5 @@
 import { LandmarkCaptureTool } from './capture.js';
-import type { LandmarkFrame, Point3D } from './contract.js';
+import type { LandmarkFrame, Point3D, SignerFluency, SignerSource } from './contract.js';
 import { CLASSES } from './vocab.js';
 
 const videoEl = document.getElementById('camera') as HTMLVideoElement;
@@ -8,6 +8,8 @@ const ctx = overlayCanvas.getContext('2d')!;
 const signSelect = document.getElementById('signLabel') as HTMLSelectElement;
 const signerInput = document.getElementById('signerId') as HTMLInputElement;
 const dominantHandSelect = document.getElementById('dominantHand') as HTMLSelectElement;
+const sourceSelect = document.getElementById('source') as HTMLSelectElement;
+const fluencySelect = document.getElementById('fluency') as HTMLSelectElement;
 const lightingSelect = document.getElementById('lighting') as HTMLSelectElement;
 const consentCheckbox = document.getElementById('consent') as HTMLInputElement;
 const statusEl = document.getElementById('status') as HTMLElement;
@@ -78,6 +80,8 @@ document.getElementById('btnRecordStart')!.addEventListener('click', () => {
     signerId: signerInput.value,
     signLabel: signSelect.value,
     dominantHand: dominantHandSelect.value as 'left' | 'right' | 'ambidextrous',
+    source: sourceSelect.value as SignerSource,
+    fluency: fluencySelect.value as SignerFluency,
     lighting: lightingSelect.value as 'bright' | 'normal' | 'low',
     consentConfirmed: consentCheckbox.checked,
   });
@@ -88,15 +92,24 @@ document.getElementById('btnRecordStop')!.addEventListener('click', () => {
   renderTakes();
 });
 
-document.getElementById('btnExport')!.addEventListener('click', () => {
-  const json = tool.exportJSON(true);
-  const blob = new Blob([json], { type: 'application/json' });
+function downloadJson(filename: string, content: string): void {
+  const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `signalcare-landmarks-${Date.now()}.json`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+document.getElementById('btnExport')!.addEventListener('click', () => {
+  downloadJson(`signalcare-landmarks-${Date.now()}.json`, tool.exportJSON(true));
+});
+
+document.getElementById('btnExportVardhan')!.addEventListener('click', () => {
+  for (const item of tool.exportVardhanTakes()) {
+    downloadJson(item.filename, JSON.stringify(item.payload));
+  }
 });
 
 window.addEventListener('beforeunload', () => {
