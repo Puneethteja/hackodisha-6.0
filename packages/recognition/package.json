@@ -21,6 +21,7 @@
     }
   },
   "scripts": {
+    "prepare": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
     "build:pages": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",

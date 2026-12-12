@@ -92,7 +92,7 @@ export class LandmarkExtractor {
       wasmRoot: options.wasmRoot ?? DEFAULT_WASM_ROOT,
       handModelPath: options.handModelPath ?? DEFAULT_HAND_MODEL,
       poseModelPath: options.poseModelPath ?? DEFAULT_POSE_MODEL,
-      delegate: options.delegate ?? 'GPU',
+      delegate: options.delegate ?? 'CPU',
       minHandDetectionConfidence: options.minHandDetectionConfidence ?? 0.5,
       minPoseDetectionConfidence: options.minPoseDetectionConfidence ?? 0.5,
       darkLumaThreshold: options.darkLumaThreshold ?? DEFAULT_DARK_LUMA_THRESHOLD,

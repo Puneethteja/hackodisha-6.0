@@ -1,0 +1,54 @@
+{
+  "device": "Windows x64 Chrome/158.0.0.0",
+  "spike1": [
+    {
+      "delegate": "CPU",
+      "initTimeMs": 247.3,
+      "windowSeconds": 5,
+      "processedFrames": 126,
+      "effectiveFps": 25.2,
+      "targetFps": 15,
+      "passedTarget": true,
+      "extractLatencyMs": { "mean": 39.31, "p50": 37.4, "p95": 42.7, "max": 190.8 }
+    },
+    {
+      "delegate": "GPU",
+      "initTimeMs": 167.8,
+      "windowSeconds": 5,
+      "processedFrames": 42,
+      "effectiveFps": 8.4,
+      "targetFps": 15,
+      "passedTarget": false,
+      "extractLatencyMs": { "mean": 120.55, "p50": 104.8, "p95": 114.1, "max": 755.2 }
+    }
+  ],
+  "spike2": [
+    {
+      "modelUrl": "/models/sign_classifier_fp32.onnx",
+      "loadTimeMs": 431.5,
+      "iterations": 100,
+      "meanInferenceMs": 0.726,
+      "p50InferenceMs": 0.7,
+      "p95InferenceMs": 1.3,
+      "maxInferenceMs": 1.9
+    },
+    {
+      "modelUrl": "/models/sign_classifier_pruned_fp32.onnx",
+      "loadTimeMs": 12.3,
+      "iterations": 100,
+      "meanInferenceMs": 0.272,
+      "p50InferenceMs": 0.3,
+      "p95InferenceMs": 0.4,
+      "maxInferenceMs": 0.4
+    },
+    {
+      "modelUrl": "/models/sign_classifier_pruned_int8.onnx",
+      "loadTimeMs": 34.3,
+      "iterations": 100,
+      "meanInferenceMs": 0.46,
+      "p50InferenceMs": 0.4,
+      "p95InferenceMs": 0.8,
+      "maxInferenceMs": 2.5
+    }
+  ]
+}
