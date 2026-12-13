@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: signalcare-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_NAME
+        value: signalcare
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GNANI_API_KEY
+        sync: false
+      - key: GNANI_BASE_URL
+        value: https://api.vachana.ai
+      - key: GNANI_WS_URL
+        value: wss://api.vachana.ai/stt/v3/stream
+      - key: FEATHERLESS_API_KEY
+        sync: false
+      - key: FEATHERLESS_BASE_URL
+        value: https://api.featherless.ai/v1
+      - key: FEATHERLESS_MODEL
+        sync: false
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: ADAPTION_BASE_URL
+        value: https://api.prod.adaptionlabs.ai

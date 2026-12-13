@@ -12,7 +12,9 @@ def _is_number(value: Any) -> bool:
 class RuleEngine:
     def __init__(self, rules_path: Path | None = None):
         if rules_path is None:
-            rules_path = Path(__file__).resolve().parents[3] / "data" / "rules_r1_r7.json"
+            repo_rules = Path(__file__).resolve().parents[3] / "data" / "rules_r1_r7.json"
+            bundled_rules = Path(__file__).resolve().parents[1] / "data" / "rules_r1_r7.json"
+            rules_path = repo_rules if repo_rules.exists() else bundled_rules
         self.rules_path = rules_path
         self.ruleset = self.load()
 
@@ -46,6 +48,8 @@ class RuleEngine:
             if value is None:
                 return False
             if "eq" in condition:
+                if isinstance(value, str) and isinstance(condition["eq"], str):
+                    return value.strip().lower() == condition["eq"].strip().lower()
                 return value == condition["eq"]
             if "gte" in condition:
                 return _is_number(value) and value >= condition["gte"]
@@ -58,21 +62,26 @@ class RuleEngine:
         return False
 
     def evaluate(self, state: dict[str, Any]) -> dict[str, Any]:
-        fired = [rule["id"] for rule in self.ruleset["rules"] if self.match(rule["when"], state)]
-        levels = {rule["level"] for rule in self.ruleset["rules"] if rule["id"] in fired}
+        fired_rules = [rule for rule in self.ruleset["rules"] if self.match(rule["when"], state)]
+        fired = [rule["id"] for rule in fired_rules]
+        levels = {rule["level"] for rule in fired_rules}
         level = "red" if "red" in levels else "amber" if "amber" in levels else "none"
         return {
             "fired": fired,
             "level": level,
             "version": self.ruleset.get("version", "unknown"),
             "clinicianReviewed": bool(self.ruleset.get("clinicianReviewed", False)),
+            "draftNotice": "Draft rules pending clinician review",
         }
+
+    def get_rule(self, rule_id: str) -> dict[str, Any] | None:
+        return next((rule for rule in self.ruleset.get("rules", []) if rule.get("id") == rule_id), None)
 
 
 def build_session_state(session: dict[str, Any], slots: list[dict[str, Any]]) -> dict[str, Any]:
     confirmed = [slot for slot in slots if slot.get("confirmed") is True]
     signs = [
-        str(slot["value"]).upper()
+        str(slot["value"]).strip().upper()
         for slot in confirmed
         if slot.get("name") in {"symptom", "sign"} and isinstance(slot.get("value"), str)
     ]
@@ -82,5 +91,12 @@ def build_session_state(session: dict[str, Any], slots: list[dict[str, Any]]) ->
         "interpreter_button": session.get("interpreterButton", False),
     }
     for slot in confirmed:
-        state[slot["name"]] = slot["value"]
+        name = slot["name"]
+        value = slot["value"]
+        if name == "failed_attempts" and _is_number(value):
+            state["failed_attempts"] = max(int(state["failed_attempts"]), int(value))
+        elif name == "interpreter_button" and isinstance(value, bool):
+            state["interpreter_button"] = state["interpreter_button"] or value
+        else:
+            state[name] = value
     return state

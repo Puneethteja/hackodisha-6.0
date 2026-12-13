@@ -2,15 +2,15 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes import auth, emergency, events, instructions, notes, reports, rules, sessions, slots, speech
 from app.core.config import get_settings
 from app.core.exceptions import SignalCareError, signalcare_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging
+from app.core.rate_limit import RateLimitMiddleware
 from app.core.state import store
-from app.api.routes import auth, sessions, slots, events, rules, reports, instructions, speech, emergency
-from fastapi.exceptions import RequestValidationError
-
 
 settings = get_settings()
 configure_logging()
@@ -35,6 +35,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -52,15 +53,17 @@ app.include_router(events.router)
 app.include_router(rules.router)
 app.include_router(reports.router)
 app.include_router(instructions.router)
+app.include_router(notes.router)
 app.include_router(speech.router)
 app.include_router(emergency.router)
 
 
 @app.get("/health")
 async def health():
+    mongo_alive = await store.ping() if store.persistent else False
     return {
         "status": "ok",
-        "database": "mongodb" if store.persistent else "memory",
+        "database": "mongodb" if mongo_alive else "memory",
         "environment": settings.environment,
         "rules": {
             "version": "0.1-draft",

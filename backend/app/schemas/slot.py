@@ -19,3 +19,9 @@ class SlotUpdate(APIModel):
     confirmed: bool | None = None
     source: Literal["sign", "tap"] | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class SlotConfirmRequest(APIModel):
+    confirmed: bool = True
+    value: Any | None = None
+    source: Literal["sign", "tap"] | None = None

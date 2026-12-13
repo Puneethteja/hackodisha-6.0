@@ -18,6 +18,17 @@ NUM_WORDS = {
     "ten": 10, "das": 10, "दस": 10,
 }
 
+KNOWN_DRUGS = (
+    "paracetamol",
+    "ibuprofen",
+    "aspirin",
+    "amoxicillin",
+    "cetirizine",
+    "azithromycin",
+    "pantoprazole",
+    "metformin",
+)
+
 
 def normalize(text: str) -> str:
     return text.lower().translate(DEVANAGARI_DIGITS)
@@ -41,62 +52,91 @@ class TranscriptParser:
         text = transcript.strip()
         normalized = normalize(text)
         cards: list[dict[str, Any]] = []
+        nums = sorted(extract_numbers(text))
 
-        medication_markers = ("take ", "लें", "lena", "len ", "दवाई", "medicine", "tablet", "capsule", "ointment", "syrup")
-        if any(marker in normalized for marker in medication_markers):
-            params: dict[str, Any] = {}
+        medication_markers = (
+            "take ", "लें", "lena", "len ", "दवाई", "गोली", "goli",
+            "medicine", "tablet", "capsule", "ointment", "syrup",
+        )
+        med_params: dict[str, Any] = {}
+        is_medication = any(marker in normalized for marker in medication_markers) or any(
+            re.search(rf"\b{drug}\b", normalized) for drug in KNOWN_DRUGS
+        )
+
+        if is_medication:
             drug_match = re.search(
-                r"\b(paracetamol|ibuprofen|aspirin|amoxicillin|cetirizine|azithromycin)\b",
+                rf"\b({'|'.join(KNOWN_DRUGS)})\b",
                 normalized,
             )
             if drug_match:
-                params["drug"] = drug_match.group(1)
+                med_params["drug"] = drug_match.group(1)
+
             dose_match = re.search(r"\b(\d+)\s*(?:mg|milligram)", normalized)
             if dose_match:
-                params["dose_mg"] = int(dose_match.group(1))
+                med_params["dose_mg"] = int(dose_match.group(1))
 
-            if re.search(r"once|एक बार|one time|morning and night|सुबह और रात|subah aur raat", normalized):
-                params["per_day"] = 1 if re.search(r"once|एक बार|one time", normalized) else 2
-            elif re.search(r"twice|two times|दो बार|morning and night|din mein do baar|दिन में दो बार", normalized):
-                params["per_day"] = 2
-            elif re.search(r"three times|तीन बार|teen baar|thrice|three daily", normalized):
-                params["per_day"] = 3
+            if re.search(r"once|एक बार|one time|\b1\s*(?:time|baar|बार)", normalized):
+                med_params["per_day"] = 1
+            elif re.search(
+                r"twice|two times|दो बार|morning and night|subah aur raat|subah shaam|सुबह और रात|सुबह शाम|din mein do baar|दिन में दो बार|\b2\s*(?:times?|baar|बार)",
+                normalized,
+            ):
+                med_params["per_day"] = 2
+            elif re.search(r"three times|तीन बार|teen baar|thrice|three daily|\b3\s*(?:times?|baar|बार)", normalized):
+                med_params["per_day"] = 3
 
-            if "after food" in normalized or "after dinner" in normalized or "after meals" in normalized or "खाने के बाद" in normalized or "khane ke baad" in normalized:
-                params["timing"] = "after_food"
-            elif "before food" in normalized or "before meals" in normalized or "खाने से पहले" in normalized or "khane se pehle" in normalized:
-                params["timing"] = "before_food"
+            if any(
+                m in normalized
+                for m in (
+                    "after food", "after dinner", "after lunch", "after breakfast",
+                    "after meals", "खाने के बाद", "khane ke baad", "khaane ke baad",
+                )
+            ):
+                med_params["timing"] = "after_food"
+            elif any(
+                m in normalized
+                for m in (
+                    "before food", "before meals", "खाने से पहले", "khane se pehle", "khaane se pehle",
+                )
+            ):
+                med_params["timing"] = "before_food"
 
-            days_match = re.search(r"(?:for |पांच|पाँच|five|five |three |तीन |दो |five|paanch |for )(\d+|two|three|five|teen|तीन|तीन)\s*(?:day|days|din)", normalized)
-            nums = sorted(extract_numbers(text))
-            if "day" in normalized or "days" in normalized or "दिन" in normalized or "din" in normalized:
+            if re.search(r"(?:day|days|din|दिन)", normalized):
                 for candidate in nums:
-                    if candidate not in (params.get("per_day"), params.get("dose_mg")):
-                        params["days"] = candidate
+                    if candidate not in (med_params.get("per_day"), med_params.get("dose_mg")):
+                        med_params["days"] = candidate
                         break
 
             cards.append({
                 "type": "MEDICATION",
-                "params": params,
+                "params": med_params,
                 "sourceSpan": text,
                 "validated": False,
                 "doctorApproved": False,
                 "verify_manually": True,
             })
 
-        if re.search(r"come back|return|repeat|wapas|dobara|वापस|दिन बाद|days?", normalized):
-            nums = sorted(extract_numbers(text))
-            params = {}
-            if 7 in nums:
-                params["days"] = 7
+        follow_up_triggered = bool(
+            re.search(
+                r"come back|return|follow[\s-]?up|review|wapas|dobara|वापस|दोबारा|फॉलो-अप",
+                normalized,
+            )
+        )
+        if follow_up_triggered:
+            fu_params: dict[str, Any] = {}
+            if re.search(r"\b(?:week|hafte)\b|हफ्ते|हफ़्ते|सप्ताह", normalized) and 7 in nums:
+                fu_params["days"] = 7
             else:
-                candidates = [n for n in nums if n not in (params.get("per_day"), params.get("dose_mg"))]
+                candidates = [
+                    n for n in nums
+                    if n not in (med_params.get("per_day"), med_params.get("dose_mg"))
+                ]
                 if candidates:
-                    params["days"] = candidates[0]
-            if params:
+                    fu_params["days"] = candidates[0]
+            if fu_params:
                 cards.append({
                     "type": "FOLLOW_UP",
-                    "params": params,
+                    "params": fu_params,
                     "sourceSpan": text,
                     "validated": False,
                     "doctorApproved": False,
