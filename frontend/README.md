@@ -15,7 +15,9 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal. The default API URL is `http://localhost:8000`. Configure `VITE_API_BASE_URL` in `frontend/.env` when the backend runs elsewhere. `VITE_DEMO_MODE` enables the development-only doctor demo entry; production doctor access requires a backend bearer token.
+Open the Vite URL printed in the terminal. Development defaults to `http://localhost:8000`; configure `VITE_API_BASE_URL` in `frontend/.env` when the backend runs elsewhere. Production API requests require an explicit `VITE_API_BASE_URL` and show a configuration error if it is missing rather than calling localhost. `VITE_DEMO_MODE` enables the development-only doctor demo entry.
+
+Production patient and clinician access uses the backend username/password login endpoint. Patient self-registration is limited to patient accounts; clinician accounts must be provisioned by an authorized administrator. Access tokens are kept in the current browser session, validated against `/auth/me` when opening the clinician workspace, and cleared when the API rejects them as expired or invalid. A fresh login is required after token expiry.
 
 Start the backend separately using its README instructions. The browser will display API errors when the backend is unavailable; the doctor workspace does not substitute sample records or statistics.
 

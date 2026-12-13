@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import Header, HTTPException, WebSocket
@@ -12,6 +13,18 @@ from app.core.config import get_settings
 
 
 ALLOWED_ROLES = {"patient", "doctor", "staff", "admin"}
+JWT_ALGORITHM = "HS256"
+
+
+def create_signed_token(
+    claims: dict[str, Any],
+    secret_key: str,
+    expires_in: timedelta,
+) -> tuple[str, datetime]:
+    issued_at = datetime.now(timezone.utc)
+    expires_at = issued_at + expires_in
+    payload = {**claims, "iat": issued_at, "exp": expires_at}
+    return jwt.encode(payload, secret_key, algorithm=JWT_ALGORITHM), expires_at
 
 
 def hash_password(password: str, salt: str | None = None) -> str:
@@ -35,7 +48,7 @@ def decode_bearer_token(authorization: str | None, secret_key: str) -> dict[str,
     if not token:
         raise HTTPException(status_code=401, detail="Bearer authentication required")
     try:
-        return jwt.decode(token, secret_key, algorithms=["HS256"])
+        return jwt.decode(token, secret_key, algorithms=[JWT_ALGORITHM])
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
 
@@ -77,16 +90,26 @@ def verify_session_access(session: dict[str, Any], claims: dict[str, Any]) -> No
         raise HTTPException(status_code=403, detail="Doctors cannot access unassigned patient sessions")
 
 
+def verify_websocket_session_access(
+    session_id: str,
+    session: dict[str, Any],
+    claims: dict[str, Any],
+) -> None:
+    if claims.get("purpose") == "websocket" and claims.get("sessionId") != session_id:
+        raise HTTPException(status_code=403, detail="WebSocket ticket is not valid for this session")
+    verify_session_access(session, claims)
+
+
 def verify_websocket_auth(websocket: WebSocket) -> dict[str, Any]:
     settings = get_settings()
-    token = websocket.query_params.get("token")
+    token = websocket.query_params.get("ticket") or websocket.query_params.get("token")
     auth_header = websocket.headers.get("authorization")
     if settings.jwt_secret_key:
         raw_token = token or (auth_header.removeprefix("Bearer ").strip() if auth_header and auth_header.startswith("Bearer ") else None)
         if not raw_token:
             raise HTTPException(status_code=401, detail="WebSocket authentication required")
         try:
-            claims = jwt.decode(raw_token, settings.jwt_secret_key, algorithms=["HS256"])
+            claims = jwt.decode(raw_token, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM])
         except jwt.PyJWTError as exc:
             raise HTTPException(status_code=401, detail="Invalid or expired WebSocket token") from exc
         role = str(claims.get("role", "")).lower()

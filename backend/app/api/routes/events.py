@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 
-from app.core.security import require_role, verify_session_access, verify_websocket_auth
+from app.core.security import require_role, verify_session_access, verify_websocket_auth, verify_websocket_session_access
 from app.core.state import store
 from app.repositories import SlotRepository
 from app.schemas.events import CommunicationEvent
@@ -70,7 +70,7 @@ async def session_socket(websocket: WebSocket, session_id: str):
         await websocket.close(code=4404)
         return
     try:
-        verify_session_access(session, claims)
+        verify_websocket_session_access(session_id, session, claims)
     except HTTPException:
         await websocket.close(code=4403)
         return

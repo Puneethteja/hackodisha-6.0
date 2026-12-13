@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.exceptions import SignalCareError
-from app.core.security import require_role, verify_session_access, verify_websocket_auth
+from app.core.security import require_role, verify_session_access, verify_websocket_auth, verify_websocket_session_access
 from app.core.state import store
 from app.integrations.adaption.provider import AdaptionProvider
 from app.integrations.featherless.provider import FeatherlessProvider
@@ -93,13 +93,16 @@ async def stt_socket(websocket: WebSocket, session_id: str):
     except HTTPException:
         await websocket.close(code=4401)
         return
+    if str(claims.get("role", "")).lower() not in {"doctor", "staff", "admin"}:
+        await websocket.close(code=4403)
+        return
 
     session = await sessions.get(session_id)
     if not session:
         await websocket.close(code=4404)
         return
     try:
-        verify_session_access(session, claims)
+        verify_websocket_session_access(session_id, session, claims)
     except HTTPException:
         await websocket.close(code=4403)
         return

@@ -1,31 +1,21 @@
 import { Activity, Bell, ClipboardList, LayoutDashboard, LogOut, Settings, Users } from "lucide-react";
-import { useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AuthForm } from "../components/AuthForm";
 import { Brand, DemoNotice } from "../components/ui";
 import { useConnectivity } from "../hooks/useConnectivity";
-import { getAuthToken, setAuthToken } from "../lib/api";
+import { api, ApiError, getAuthToken, setAuthToken } from "../lib/api";
 
 const isDemoMode = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "false";
 
 export function DoctorLogin() {
   const navigate = useNavigate();
-  const [token, setToken] = useState("");
-  const [error, setError] = useState("");
+  const location = useLocation();
+  const authReason = (location.state as { authReason?: string } | null)?.authReason;
 
   function enterDemo() {
     setAuthToken(null);
     sessionStorage.setItem("signalcare.doctor-demo", "true");
-    navigate("/doctor/dashboard");
-  }
-
-  function enterWithToken(event: React.FormEvent) {
-    event.preventDefault();
-    if (!token.trim()) {
-      setError("Enter a valid bearer token from your configured identity provider.");
-      return;
-    }
-    sessionStorage.removeItem("signalcare.doctor-demo");
-    setAuthToken(token.trim());
     navigate("/doctor/dashboard");
   }
 
@@ -34,24 +24,21 @@ export function DoctorLogin() {
       <header className="simple-topbar"><Brand /><Link className="text-link" to="/">Back to home</Link></header>
       <main className="login-card panel">
         <div className="doctor-login-icon"><Activity size={24} /></div>
-        <span className="eyebrow">CLINICIAN WORKSPACE</span>
-        <h1>Welcome back</h1>
-        <p>Review patient-confirmed information and coordinate a clearer conversation.</p>
         {isDemoMode ? (
           <>
+            <span className="eyebrow">CLINICIAN WORKSPACE</span>
+            <h1>Welcome back</h1>
+            <p>Review patient-confirmed information and coordinate a clearer conversation.</p>
             <DemoNotice />
             <button className="button button--primary button--large button--wide" onClick={enterDemo}>Continue in synthetic demo <Users size={18} /></button>
             <p className="small-note">This local demo uses synthetic information and development role headers. It is not production authentication.</p>
           </>
         ) : (
-          <form onSubmit={enterWithToken}>
-            <label className="field-label">Bearer token
-              <input className="text-input" type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
-            </label>
-            {error && <div className="form-error" role="alert">{error}</div>}
-            <button className="button button--primary button--large button--wide" type="submit">Continue <Activity size={18} /></button>
-            <p className="small-note">The token is kept in this browser session only. Configure an identity provider before production use.</p>
-          </form>
+          <AuthForm
+            role="doctor"
+            authReason={authReason}
+            onAuthenticated={() => navigate("/doctor/dashboard", { replace: true })}
+          />
         )}
       </main>
       <footer className="login-footer"><Link to="/about">Prototype limitations and privacy</Link><span>Not validated for clinical use</span></footer>
@@ -64,12 +51,58 @@ export function DoctorShell() {
   const demo = sessionStorage.getItem("signalcare.doctor-demo") === "true";
   const token = getAuthToken();
   const { online, pending, syncError } = useConnectivity("doctor");
+  const [authState, setAuthState] = useState<"checking" | "ready" | "offline" | "forbidden">(
+    () => (token && !demo ? "checking" : "ready"),
+  );
+  const [authAttempt, setAuthAttempt] = useState(0);
+
+  useEffect(() => {
+    if (demo || !token) {
+      setAuthState("ready");
+      return;
+    }
+    let active = true;
+    setAuthState("checking");
+    void api.currentUser().then((user) => {
+      if (!active) return;
+      setAuthState(["doctor", "staff", "admin"].includes(user.role) ? "ready" : "forbidden");
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setAuthState(error instanceof ApiError && error.status === 0 ? "offline" : "forbidden");
+    });
+    return () => {
+      active = false;
+    };
+  }, [authAttempt, demo, token]);
+
   if (!demo && !token) return <Navigate to="/doctor/login" replace />;
 
   function signOut() {
     setAuthToken(null);
     sessionStorage.removeItem("signalcare.doctor-demo");
     navigate("/doctor/login");
+  }
+
+  if (authState !== "ready") {
+    return (
+      <div className="login-page">
+        <main className="login-card panel">
+          <span className="eyebrow">CLINICIAN WORKSPACE</span>
+          <h1>{authState === "checking" ? "Checking your sign-in" : authState === "offline" ? "Cannot verify sign-in" : "Access not permitted"}</h1>
+          {authState === "checking" ? (
+            <p role="status">Please wait while we validate your account.</p>
+          ) : authState === "offline" ? (
+            <>
+              <p>The backend could not be reached. Your saved sign-in is kept; retry when the connection is available.</p>
+              <button className="button button--primary button--wide" onClick={() => setAuthAttempt((attempt) => attempt + 1)}>Retry</button>
+            </>
+          ) : (
+            <p>This account does not have access to the clinician workspace. Sign in with an authorized care-team account.</p>
+          )}
+          {authState !== "checking" && <button className="button button--quiet button--wide" onClick={signOut}>Sign out</button>}
+        </main>
+      </div>
+    );
   }
 
   const navigation = [

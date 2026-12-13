@@ -19,3 +19,7 @@ class UserRegisterRequest(APIModel):
 class UserLoginRequest(APIModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+
+
+class WebSocketTicketRequest(APIModel):
+    sessionId: str = Field(min_length=1, max_length=128)

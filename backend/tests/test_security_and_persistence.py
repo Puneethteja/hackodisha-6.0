@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import get_settings
 from app.core.logging import redact_secrets
 from app.core.rate_limit import rate_limiter
+from app.core.security import create_signed_token
 from app.core.state import store
 from app.database.mongodb import MongoStore
 from app.main import app
@@ -91,27 +94,141 @@ def test_production_mode_blocks_x_role_without_jwt(monkeypatch):
         assert token_resp.status_code == 403
 
 
-def test_user_registration_and_login_with_jwt(monkeypatch):
+def test_auth_rejects_missing_invalid_and_expired_tokens(monkeypatch):
+    secret = "test-unit-secret-key-do-not-use-prod-32b"
+    monkeypatch.setenv("JWT_SECRET_KEY", secret)
+    get_settings.cache_clear()
+    expired_token, _ = create_signed_token(
+        {"sub": "patient-expired", "role": "patient"},
+        secret,
+        timedelta(seconds=-1),
+    )
+
+    with TestClient(app) as client:
+        assert client.get("/auth/me").status_code == 401
+        assert client.get("/auth/me", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
+        expired = client.get("/auth/me", headers={"Authorization": f"Bearer {expired_token}"})
+        assert expired.status_code == 401
+
+
+def test_public_registration_is_patient_only_and_login_issues_jwt(monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "test-unit-secret-key-do-not-use-prod-32b")
     get_settings.cache_clear()
 
     with TestClient(app) as client:
+        for role in ("doctor", "staff", "admin"):
+            privileged_reg = client.post(
+                "/auth/register",
+                json={
+                    "username": f"privileged_{role}",
+                    "password": "StrongPassword123!",
+                    "role": role,
+                    "displayName": "Unauthorized",
+                },
+            )
+            assert privileged_reg.status_code == 403
+
         reg = client.post(
             "/auth/register",
-            json={"username": "dr_ashish", "password": "StrongPassword123!", "role": "doctor", "displayName": "Dr. Ashish"},
+            json={"username": "patient_ashish", "password": "StrongPassword123!", "role": "patient", "displayName": "Ashish"},
         )
         assert reg.status_code == 201
         assert "passwordHash" not in reg.json()
 
-        bad_login = client.post("/auth/login", json={"username": "dr_ashish", "password": "wrong"})
+        bad_login = client.post("/auth/login", json={"username": "patient_ashish", "password": "wrong"})
         assert bad_login.status_code == 401
 
-        login = client.post("/auth/login", json={"username": "dr_ashish", "password": "StrongPassword123!"})
+        login = client.post("/auth/login", json={"username": "patient_ashish", "password": "StrongPassword123!"})
         assert login.status_code == 200
+        assert login.json()["expiresIn"] == 480 * 60
         token = login.json()["accessToken"]
         me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
         assert me.status_code == 200
-        assert me.json()["role"] == "doctor"
+        assert me.json()["role"] == "patient"
+
+        monkeypatch.setenv("JWT_ACCESS_TOKEN_MINUTES", "30")
+        get_settings.cache_clear()
+        configured_login = client.post(
+            "/auth/login",
+            json={"username": "patient_ashish", "password": "StrongPassword123!"},
+        )
+        assert configured_login.status_code == 200
+        assert configured_login.json()["expiresIn"] == 30 * 60
+
+
+def test_production_login_fails_clearly_without_jwt_secret(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
+    get_settings.cache_clear()
+
+    with TestClient(app) as client:
+        created = client.post(
+            "/auth/register",
+            json={"username": "patient_prod", "password": "StrongPassword123!", "role": "patient"},
+        )
+        assert created.status_code == 201
+        login = client.post("/auth/login", json={"username": "patient_prod", "password": "StrongPassword123!"})
+        assert login.status_code == 503
+
+
+def test_websocket_ticket_is_session_scoped(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-unit-secret-key-do-not-use-prod-32b")
+    get_settings.cache_clear()
+
+    with TestClient(app) as client:
+        patient_token = client.post(
+            "/auth/token",
+            json={"role": "patient", "subject": "patient-ticket"},
+        ).json()["accessToken"]
+        other_token = client.post(
+            "/auth/token",
+            json={"role": "patient", "subject": "patient-other"},
+        ).json()["accessToken"]
+        headers = {"Authorization": f"Bearer {patient_token}"}
+        session = client.post("/sessions", json={"consent": True}, headers=headers).json()
+        other_session = client.post(
+            "/sessions",
+            json={"consent": True},
+            headers={"Authorization": f"Bearer {other_token}"},
+        ).json()
+
+        ticket_response = client.post(
+            "/auth/ws-ticket",
+            json={"sessionId": session["id"]},
+            headers=headers,
+        )
+        assert ticket_response.status_code == 200
+        ticket = ticket_response.json()
+        assert ticket["expiresIn"] == 60
+
+        identityless_token, _ = create_signed_token(
+            {"role": "patient"},
+            "test-unit-secret-key-do-not-use-prod-32b",
+            timedelta(minutes=5),
+        )
+        identityless = client.post(
+            "/auth/ws-ticket",
+            json={"sessionId": session["id"]},
+            headers={"Authorization": f"Bearer {identityless_token}"},
+        )
+        assert identityless.status_code == 403
+
+        denied = client.post(
+            "/auth/ws-ticket",
+            json={"sessionId": session["id"]},
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert denied.status_code == 403
+
+        with pytest.raises(WebSocketDisconnect) as disconnect:
+            with client.websocket_connect(f"/ws/sessions/{other_session['id']}?ticket={ticket['ticket']}"):
+                pass
+        assert disconnect.value.code == 4403
+
+        with pytest.raises(WebSocketDisconnect) as stt_disconnect:
+            with client.websocket_connect(f"/ws/stt/{session['id']}?ticket={ticket['ticket']}"):
+                pass
+        assert stt_disconnect.value.code == 4403
 
 
 def test_secret_redaction_and_no_leaks_in_health_or_providers():

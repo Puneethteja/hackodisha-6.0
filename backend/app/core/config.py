@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DATABASE_NAME", "MONGODB_DATABASE"),
     )
     jwt_secret_key: str = ""
+    jwt_access_token_minutes: int = Field(default=480, ge=1, le=1440)
     allowed_origins: str = "http://localhost:3000,http://localhost:5173"
 
     gnani_api_key: str = ""

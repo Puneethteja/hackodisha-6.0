@@ -16,16 +16,18 @@ import {
   Volume2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { Candidate, Decision, QualityHint, SignalCareRecognizer } from "@signalcare/recognition";
+import { AuthForm } from "../components/AuthForm";
 import { Brand, ConnectionStatus, DemoNotice, EmptyState, NetworkStatus, Notice, StatusTag } from "../components/ui";
 import { useConnectivity } from "../hooks/useConnectivity";
 import { useSessionSocket } from "../hooks/useSessionSocket";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, getAuthToken } from "../lib/api";
 import { enqueueEvent, queuedEvents } from "../lib/offlineQueue";
 import type { CareEvent, CareSession, ClinicalSlot, InstructionCard } from "../types";
 
 const SESSION_KEY = "signalcare.patient-session";
+const isDemoMode = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "false";
 const LABELS: Record<string, { en: string; hi: string }> = {
   PAIN: { en: "Pain", hi: "दर्द" },
   HELP: { en: "I need help", hi: "मुझे मदद चाहिए" },
@@ -159,6 +161,7 @@ function materializeSlotMap(
 export function PatientKiosk() {
   const { step = "welcome" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [language, setLanguage] = useState<"en" | "hi">(
     sessionStorage.getItem("signalcare.language") === "hi" ? "hi" : "en",
   );
@@ -276,6 +279,31 @@ export function PatientKiosk() {
       navigate("/patient/intake");
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : "Could not start a session. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function beginPatientAccess() {
+    if (isDemoMode) {
+      navigate("/patient/consent");
+      return;
+    }
+    if (!getAuthToken()) {
+      navigate("/patient/login");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const currentUser = await api.currentUser();
+      if (currentUser.role !== "patient") {
+        setError("This account cannot access the patient kiosk. Sign in with a patient account.");
+        return;
+      }
+      navigate("/patient/consent");
+    } catch (accessError) {
+      setError(accessError instanceof Error ? accessError.message : "Could not verify your account.");
     } finally {
       setLoading(false);
     }
@@ -455,6 +483,28 @@ export function PatientKiosk() {
   const confirmedSlots = useMemo(() => slots.filter((slot) => slot.confirmed), [slots]);
   const unconfirmedSlots = useMemo(() => slots.filter((slot) => !slot.confirmed), [slots]);
 
+  if (step === "login") {
+    const authReason = (location.state as { authReason?: string } | null)?.authReason;
+    return (
+      <div className="login-page">
+        <header className="simple-topbar"><Brand /><Link className="text-link" to="/patient">Back to welcome</Link></header>
+        <main className="login-card panel">
+          <div className="doctor-login-icon"><LockKeyhole size={24} /></div>
+          <AuthForm
+            role="patient"
+            authReason={authReason}
+            onAuthenticated={() => navigate("/patient/consent", { replace: true })}
+          />
+        </main>
+        <footer className="login-footer"><Link to="/about">Prototype limitations and privacy</Link><span>Not validated for clinical use</span></footer>
+      </div>
+    );
+  }
+
+  if (step !== "welcome" && !isDemoMode && !getAuthToken()) {
+    return <Navigate to="/patient/login" replace />;
+  }
+
   if (step === "welcome") {
     return (
       <div className="kiosk-page kiosk-page--welcome">
@@ -465,7 +515,11 @@ export function PatientKiosk() {
           <h1>{text.welcome}</h1>
           <p>{text.welcomeText}</p>
           <div className="welcome-privacy"><ShieldCheck size={19} /><div><b>{text.privacy}</b><span>Camera use is optional. Manual input is always available.</span></div></div>
-          <button className="button button--primary button--large kiosk-start" onClick={() => navigate("/patient/consent")}>{text.start}<ArrowRight size={20} /></button>
+          {error && <Notice tone="critical">{error}</Notice>}
+          <button className="button button--primary button--large kiosk-start" disabled={loading} onClick={() => void beginPatientAccess()}>
+            {loading ? <LoaderCircle className="spin" size={18} /> : null}{text.start}<ArrowRight size={20} />
+          </button>
+          {error && <button className="button button--quiet" onClick={() => navigate("/patient/login")}>Sign in with a different account</button>}
           <DemoNotice />
           <p className="kiosk-disclaimer">Prototype only. Not validated for clinical use.</p>
         </main>
