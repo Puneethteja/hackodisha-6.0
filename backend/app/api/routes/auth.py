@@ -18,8 +18,8 @@ WEBSOCKET_TICKET_TTL_SECONDS = 60
 @router.post("/token")
 async def issue_development_token(payload: TokenRequest):
     settings = get_settings()
-    if settings.is_production:
-        raise HTTPException(status_code=403, detail="Development token endpoint is disabled in production")
+    if settings.is_production or not settings.enable_development_token:
+        raise HTTPException(status_code=403, detail="Development token endpoint is disabled")
     if not settings.jwt_secret_key:
         raise HTTPException(status_code=503, detail="JWT_SECRET_KEY is required for authentication")
     token, expires_at = create_signed_token(

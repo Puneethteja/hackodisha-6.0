@@ -19,6 +19,8 @@ Open the Vite URL printed in the terminal. Development defaults to `http://local
 
 Production patient and clinician access uses the backend username/password login endpoint. Patient self-registration is limited to patient accounts; clinician accounts must be provisioned by an authorized administrator. Access tokens are kept in the current browser session, validated against `/auth/me` when opening the clinician workspace, and cleared when the API rejects them as expired or invalid. A fresh login is required after token expiry.
 
+The Vercel configuration rewrites client-side routes to the app entry, so direct navigation and refreshes on routes such as `/patient/login` and `/doctor/login` continue to work.
+
 Start the backend separately using its README instructions. The browser will display API errors when the backend is unavailable; the doctor workspace does not substitute sample records or statistics.
 
 ## Checks

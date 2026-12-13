@@ -25,6 +25,7 @@ def reset_state(monkeypatch):
     monkeypatch.setenv("MONGODB_URI", "")
     monkeypatch.setenv("JWT_SECRET_KEY", "")
     monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("ENABLE_DEVELOPMENT_TOKEN", "true")
     get_settings.cache_clear()
     yield
     store._memory.clear()
@@ -92,6 +93,22 @@ def test_production_mode_blocks_x_role_without_jwt(monkeypatch):
         assert resp.status_code == 503
         token_resp = client.post("/auth/token", json={"role": "doctor"})
         assert token_resp.status_code == 403
+
+
+def test_development_token_endpoint_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-unit-secret-key-do-not-use-prod-32b")
+    monkeypatch.setenv("ENABLE_DEVELOPMENT_TOKEN", "false")
+    get_settings.cache_clear()
+
+    with TestClient(app) as client:
+        disabled = client.post("/auth/token", json={"role": "doctor"})
+        assert disabled.status_code == 403
+
+        monkeypatch.setenv("ENABLE_DEVELOPMENT_TOKEN", "true")
+        get_settings.cache_clear()
+        enabled = client.post("/auth/token", json={"role": "doctor"})
+        assert enabled.status_code == 200
 
 
 def test_auth_rejects_missing_invalid_and_expired_tokens(monkeypatch):

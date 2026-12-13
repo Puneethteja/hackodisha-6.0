@@ -9,6 +9,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: ENABLE_DEVELOPMENT_TOKEN
+        value: false
       - key: DATABASE_NAME
         value: signalcare
       - key: MONGODB_URI

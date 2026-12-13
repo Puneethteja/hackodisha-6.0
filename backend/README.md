@@ -22,6 +22,7 @@ Copy `.env.example` to `.env` (already gitignored) and supply rotated credential
 - `DATABASE_NAME`: MongoDB database name (default `signalcare`)
 - `JWT_SECRET_KEY`: HS256 secret for Bearer JWT authentication (mandatory in `production`)
 - `JWT_ACCESS_TOKEN_MINUTES`: access-token lifetime in minutes (default `480`, maximum `1440`)
+- `ENABLE_DEVELOPMENT_TOKEN`: explicitly enables the development-only `/auth/token` endpoint (default `false`; never enable in production)
 - `ALLOWED_ORIGINS`: Comma-separated CORS origins
 - `GNANI_API_KEY`, `GNANI_BASE_URL`, `GNANI_WS_URL`: Gnani Vachana STT proxy
 - `FEATHERLESS_API_KEY`, `FEATHERLESS_BASE_URL`, `FEATHERLESS_MODEL`: Optional FeatherlessAI instruction drafter
@@ -35,6 +36,7 @@ Copy `.env.example` to `.env` (already gitignored) and supply rotated credential
 ## Security headers
 
 - Until `JWT_SECRET_KEY` is configured in `development`, role checks accept `X-Role: patient|staff|doctor|admin`.
+- The development token endpoint is disabled by default and requires `ENABLE_DEVELOPMENT_TOKEN=true` as well as a non-production environment.
 - When `JWT_SECRET_KEY` is configured (or when `ENVIRONMENT=production`), `Authorization: Bearer <token>` is required on protected REST endpoints. Access tokens default to eight hours; the configured lifetime is returned as `expiresIn` and expired tokens require a fresh login (there is no refresh-token endpoint).
 - `POST /auth/login` authenticates an existing user. Public `POST /auth/register` creates patient accounts only; clinician, staff, and admin accounts must be provisioned through an authorized administrative process.
 - `GET /auth/me` validates the current access token and returns its role and subject.
