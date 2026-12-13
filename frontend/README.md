@@ -27,6 +27,19 @@ npm run typecheck
 npm run build
 ```
 
+## Camera review
+
+Run the local FastAPI backend and frontend, then open the patient kiosk. Start a
+synthetic session, enter the manual intake screen, and select **Try experimental
+sign recognition**. Check that allowing camera access starts the preview on the
+first click. Stop and restart the camera, deny permission on a fresh attempt,
+and navigate away from intake while the camera is running. Confirm that tap
+input remains usable and the camera turns off when you leave. A recognized sign
+should appear as a suggestion that still requires patient confirmation.
+
+For the local clinician check, use the synthetic demo login and open the same
+session after the patient submits their confirmed details.
+
 ## Prototype and privacy notes
 
 - Patient sessions are explicitly marked synthetic by the kiosk. This is a prototype, not a clinically validated system or a substitute for emergency care.
