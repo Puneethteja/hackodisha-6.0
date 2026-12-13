@@ -186,6 +186,7 @@ export function PatientKiosk() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recognizerRef = useRef<SignalCareRecognizer | null>(null);
+  const cameraAttempt = useRef<symbol | null>(null);
   const { online, pending, syncError } = useConnectivity("patient");
   const connectSocket = ["intake", "review", "waiting", "instructions"].includes(step);
 
@@ -242,10 +243,24 @@ export function PatientKiosk() {
     }
   }, [connectSocket, reloadCards, reloadData, sessionId]);
 
-  useEffect(() => () => {
+  const releaseCamera = useCallback(() => {
+    cameraAttempt.current = null;
     recognizerRef.current?.stop();
+    recognizerRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
+
+  useEffect(() => {
+    if (step !== "intake") {
+      setCameraActive(false);
+      setCameraBusy(false);
+      setCandidates([]);
+      setDecision("retry");
+    }
+    return releaseCamera;
+  }, [releaseCamera, step]);
 
   async function beginSession() {
     if (!consent) return;
@@ -359,50 +374,65 @@ export function PatientKiosk() {
   }
 
   async function startRecognition() {
-    if (!videoRef.current) return;
+    const video = videoRef.current;
+    if (!video || cameraAttempt.current) return;
+    const attempt = Symbol();
+    cameraAttempt.current = attempt;
     setCameraBusy(true);
     setCameraError("");
     setRecognitionState(text.processing);
     try {
       const { SignalCareRecognizer } = await import("@signalcare/recognition");
+      if (cameraAttempt.current !== attempt) return;
       const media = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
       });
+      if (cameraAttempt.current !== attempt) {
+        media.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = media;
-      videoRef.current.srcObject = media;
-      await videoRef.current.play();
+      video.srcObject = media;
+      await video.play();
+      if (cameraAttempt.current !== attempt) return;
       const recognizer = new SignalCareRecognizer({
         modelUrl: "/models/sign_classifier_pruned_int8.onnx",
         landmarkOptions: { delegate: "CPU" },
       });
       recognizer.onQuality((hint) => {
+        if (cameraAttempt.current !== attempt) return;
         setQuality(hint);
         setRecognitionState(hint === "ok" ? "Ready for a sign" : hint === "too_dark" ? "More light is needed" : "Keep a hand in view");
       });
       recognizer.onCandidates((top3, nextDecision) => {
-        setCandidates(top3);
+        if (cameraAttempt.current !== attempt) return;
+        setCandidates(top3.slice(0, nextDecision === "single" ? 1 : 2)
+          .filter(({ sign }) => sign !== "NO-SIGN" && sign !== "UNKNOWN"));
         setDecision(nextDecision);
         setRecognitionState(nextDecision === "retry" ? "No clear suggestion. Try again or use tap input." : text.candidate);
       });
       recognizerRef.current = recognizer;
-      await recognizer.start(videoRef.current);
+      try {
+        await recognizer.start(video);
+      } finally {
+        if (cameraAttempt.current !== attempt) recognizer.stop();
+      }
+      if (cameraAttempt.current !== attempt) return;
       setCameraActive(true);
+      setCameraBusy(false);
     } catch (recognitionError) {
+      if (cameraAttempt.current !== attempt) return;
       setCameraError(recognitionError instanceof Error ? recognitionError.message : text.disconnect);
       stopRecognition();
-    } finally {
-      setCameraBusy(false);
     }
   }
 
   function stopRecognition() {
-    recognizerRef.current?.stop();
-    recognizerRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
+    releaseCamera();
     setCameraActive(false);
+    setCameraBusy(false);
+    setDecision("retry");
     setRecognitionState("Recognition stopped. Tap input remains available.");
     setCandidates([]);
   }
@@ -561,6 +591,9 @@ export function PatientKiosk() {
 
               <section className="recognition-panel panel">
                 <div className="panel-title"><span className="kiosk-step-icon"><Camera size={21} /></span><div><h2>Optional sign recognition</h2><p>{text.cameraLocal}</p></div></div>
+                <div hidden={!cameraActive}>
+                  <video ref={videoRef} className="camera-video" autoPlay muted playsInline aria-label="Your camera preview, processed on this device" />
+                </div>
                 {!cameraActive ? (
                   <div className="recognition-off">
                     <div className="camera-placeholder"><Camera size={30} /><span>Camera is off</span></div>
@@ -572,13 +605,12 @@ export function PatientKiosk() {
                   </div>
                 ) : (
                   <div className="recognition-live">
-                    <video ref={videoRef} className="camera-video" autoPlay muted playsInline aria-label="Your camera preview, processed on this device" />
                     <div className="recognition-state" role="status"><span className={`quality-dot quality-dot--${quality}`} />{recognitionState}</div>
                     <p className="privacy-caption"><LockKeyhole size={14} /> No video is uploaded or saved.</p>
                     {candidates.length > 0 && decision !== "retry" && (
                       <div className="candidate-list">
                         <b>{text.candidate}</b>
-                        {candidates.slice(0, decision === "single" ? 1 : 2).map((candidate) => (
+                        {candidates.map((candidate) => (
                           <button key={candidate.sign} className="candidate-choice" onClick={() => void createSuggestion("symptom", candidate.sign, "sign", candidate.p)}>
                             <span>{LABELS[candidate.sign]?.[language] ?? candidate.sign}</span><small>{Math.round(candidate.p * 100)}% model confidence · experimental</small><ArrowRight size={16} />
                           </button>
