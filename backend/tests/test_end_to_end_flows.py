@@ -24,7 +24,7 @@ def clean_env_and_store(monkeypatch):
     store._memory.clear()
     rate_limiter.clear()
     monkeypatch.setenv("MONGODB_URI", "")
-    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
     monkeypatch.setenv("ENVIRONMENT", "development")
     get_settings.cache_clear()
     yield

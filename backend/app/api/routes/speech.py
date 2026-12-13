@@ -125,31 +125,22 @@ async def stt_socket(websocket: WebSocket, session_id: str):
                 payload_text = message["text"].strip()
                 if not payload_text:
                     continue
-                if not provider.configured:
-                    event = make_event(
-                        session_id,
-                        int(session.get("lastSeq", 0)) + 1,
-                        "stt.status",
-                        {
-                            "fallback": "typed_text",
-                            "text": payload_text,
-                            "provider": None,
-                            "message": "Gnani unavailable; accepted typed STT-compatible text",
-                        },
-                    )
-                    await websocket.send_json(event)
-                else:
-                    saved = await events.publish_server_event(
-                        session_id,
-                        "stt.final",
-                        {
-                            "text": payload_text,
-                            "language": provider.language_code,
-                            "source": "typed",
-                            "provider": None,
-                        },
-                    )
-                    await websocket.send_json(saved)
+                event = make_event(
+                    session_id,
+                    int(session.get("lastSeq", 0)) + 1,
+                    "stt.status",
+                    {
+                        "fallback": "typed_text",
+                        "text": payload_text,
+                        "provider": None,
+                        "message": (
+                            "Typed STT-compatible text accepted"
+                            if provider.configured
+                            else "Gnani unavailable; accepted typed STT-compatible text"
+                        ),
+                    },
+                )
+                await websocket.send_json(event)
             elif "bytes" in message and message["bytes"] is not None:
                 audio_bytes = message["bytes"]
                 try:

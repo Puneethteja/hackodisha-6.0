@@ -20,7 +20,7 @@ def reset_state(monkeypatch):
     store._memory.clear()
     rate_limiter.clear()
     monkeypatch.setenv("MONGODB_URI", "")
-    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
     monkeypatch.setenv("ENVIRONMENT", "development")
     get_settings.cache_clear()
     yield
@@ -81,7 +81,7 @@ def test_jwt_authentication_and_session_ownership(monkeypatch):
 
 def test_production_mode_blocks_x_role_without_jwt(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
-    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
     get_settings.cache_clear()
 
     with TestClient(app) as client:

@@ -1,11 +1,22 @@
+import os
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.core.config import get_settings
+from app.core.rate_limit import rate_limiter
 from app.core.state import store
+from app.main import app
 
 
 def reset_store():
+    store.uri = ""
+    store.db = None
+    store.client = None
     store._memory.clear()
+    rate_limiter.clear()
+    os.environ["MONGODB_URI"] = ""
+    os.environ["JWT_SECRET_KEY"] = ""
+    os.environ["ENVIRONMENT"] = "development"
+    get_settings.cache_clear()
 
 
 def test_health_and_session_slot_report_cycle():
